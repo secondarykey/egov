@@ -58,6 +58,40 @@ function decodeProbe(video) {
   }
 }
 
+// 音声の出力先を切り替えられるか（HTMLMediaElement.setSinkId）の確認。
+// Chromium（WebView2）はマイクの許可を得るまで出力先の名前と ID を返さない。
+// マイクを開くとOSの「マイク使用中」表示が出るので、開くのはボタンを押したときだけにする。
+const shortId = (id) => (id ? id.slice(0, 8) : '(空)')
+
+function audioSupport() {
+  const md = navigator.mediaDevices
+  return {
+    secure:            window.isSecureContext ? 'はい' : 'いいえ',
+    mediaDevices:      md ? 'あり' : 'なし（安全なコンテキストでないと無い）',
+    setSinkId:         'setSinkId' in HTMLMediaElement.prototype ? 'あり' : 'なし',
+    selectAudioOutput: typeof md?.selectAudioOutput === 'function' ? 'あり' : 'なし',
+  }
+}
+
+async function listAudioOutputs() {
+  if (!navigator.mediaDevices?.enumerateDevices) return { devices: [], text: 'enumerateDevices なし' }
+  try {
+    const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput')
+    const list = devices.map(d => `${d.label || '(名前なし)'} [${shortId(d.deviceId)}]`).join(' , ')
+    return { devices, text: `${devices.length}件${list ? ': ' + list : ''}` }
+  } catch (err) {
+    return { devices: [], text: `失敗: ${err?.name || ''} ${err?.message || err}` }
+  }
+}
+
+async function micPermissionState() {
+  try {
+    return (await navigator.permissions.query({ name: 'microphone' })).state
+  } catch (err) {
+    return `取得不可: ${err?.name || ''} ${err?.message || err}`
+  }
+}
+
 // クリップボードへ書き込む。Wails ランタイム（ネイティブ）を優先する。
 // wails://localhost は secure context 扱いにならないことがあり、
 // navigator.clipboard が使えない環境があるため。
@@ -90,6 +124,55 @@ export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRe
   const [fetchResult, setFetchResult] = useState('未実行')
   const [copyStatus, setCopyStatus]   = useState('')
   const [frozen,     setFrozen]       = useState(false)
+  const [outputs,    setOutputs]      = useState({ devices: [], text: '取得中...' })
+  const [micState,   setMicState]     = useState('取得中...')
+  const [micTest,    setMicTest]      = useState('未実行')
+  const [sinkTest,   setSinkTest]     = useState('未実行')
+
+  const refreshAudio = useCallback(async () => {
+    setOutputs(await listAudioOutputs())
+    setMicState(await micPermissionState())
+  }, [])
+
+  // 出力先の一覧は開いたときと、機器の抜き差しのときに取り直す
+  useEffect(() => {
+    refreshAudio()
+    const md = navigator.mediaDevices
+    if (!md?.addEventListener) return undefined
+    md.addEventListener('devicechange', refreshAudio)
+    return () => md.removeEventListener('devicechange', refreshAudio)
+  }, [refreshAudio])
+
+  const runMicTest = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicTest('getUserMedia なし')
+      return
+    }
+    setMicTest('実行中...')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream.getTracks().forEach(t => t.stop())
+      setMicTest('許可された')
+    } catch (err) {
+      setMicTest(`失敗: ${err?.name || ''} ${err?.message || err}`)
+    }
+    refreshAudio()
+  }
+
+  // 出力先を実際に切り替える。アプリを再起動するまで、選んだ出力先のまま
+  const runSinkTest = async (deviceId, label) => {
+    const video = videoRef.current
+    if (typeof video?.setSinkId !== 'function') {
+      setSinkTest('setSinkId なし')
+      return
+    }
+    try {
+      await video.setSinkId(deviceId)
+      setSinkTest(`OK: ${label} [${shortId(deviceId)}]`)
+    } catch (err) {
+      setSinkTest(`失敗: ${label} ${err?.name || ''} ${err?.message || err}`)
+    }
+  }
 
   const copyText = async (text) => {
     const ok = await writeClipboard(text)
@@ -119,6 +202,8 @@ export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRe
       decode: decodeProbe(video),
       codecs: CODECS.map(([label, type]) => `${label}: ${video?.canPlayType(type) || 'no'}`).join(' , '),
       playError: lastPlayErrorRef?.current || 'なし',
+      audio: audioSupport(),
+      sinkId: video && 'sinkId' in video ? (video.sinkId ? `[${shortId(video.sinkId)}]` : '(既定)') : '-',
     })
   }, [videoRef, rendererRef, frameCountRef, renderCountRef, renderPathRef, lastPlayErrorRef])
 
@@ -170,6 +255,15 @@ export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRe
     ['decodeProbe',  '2Dデコード確認', info.decode],
     ['canPlayType',  'canPlayType',    info.codecs],
     ['fetchTest',    'HTTP取得テスト', fetchResult],
+    ['secureContext',     '安全なコンテキスト', info.audio.secure],
+    ['mediaDevices',      'mediaDevices',       info.audio.mediaDevices],
+    ['setSinkId',         'setSinkId',          info.audio.setSinkId],
+    ['selectAudioOutput', 'selectAudioOutput',  info.audio.selectAudioOutput],
+    ['micPermission',     'マイク権限',         micState],
+    ['audioOutputs',      '出力先一覧',         outputs.text],
+    ['currentSink',       '現在の出力先',       info.sinkId],
+    ['micTest',           'マイク許可テスト',   micTest],
+    ['sinkTest',          '出力切替テスト',     sinkTest],
   ]
 
   const asText = rows.map(([key, , value]) => `${key}=${value}`).join('\n')
@@ -186,6 +280,7 @@ export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRe
           Diagnostics
         </Typography>
         <Button size="small" variant="outlined" onClick={runFetchTest}>HTTP取得テスト</Button>
+        <Button size="small" variant="outlined" onClick={runMicTest}>マイク許可テスト</Button>
         <Button size="small" variant="outlined" onClick={() => setFrozen(f => !f)}>
           {frozen ? '更新再開' : '更新停止'}
         </Button>
@@ -209,6 +304,19 @@ export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRe
             </tr>
           ))}
         </tbody>
+      </Box>
+
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 1.5 }}>
+        <Typography sx={{ fontSize: 12, fontFamily: 'monospace', color: 'rgba(255,255,255,0.55)' }}>
+          出力切替
+        </Typography>
+        <Button size="small" variant="outlined" onClick={() => runSinkTest('', '(既定)')}>(既定)</Button>
+        {outputs.devices.map((d, i) => (
+          <Button key={`${d.deviceId}-${i}`} size="small" variant="outlined"
+            onClick={() => runSinkTest(d.deviceId, d.label || '(名前なし)')}>
+            {d.label || `(名前なし) [${shortId(d.deviceId)}]`}
+          </Button>
+        ))}
       </Box>
 
       {/* クリップボードが使えない環境でも手動で選択・コピーできるようにしておく */}
