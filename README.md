@@ -68,6 +68,35 @@ xattr -dr com.apple.quarantine /Applications/egov.app
 
 また現在の macOS 版は Apple Silicon (arm64) 専用ビルドのため、Intel Mac では動作しません。
 
+## Linux 版の実行について
+
+Ubuntu 23.10 以降では、そのままだと起動時にエラーになります。
+egov が使う WebKitGTK は、開いた動画や画像を解釈するプロセスをサンドボックス（bubblewrap）で隔離します。
+そのためには非特権ユーザー名前空間が要りますが、Ubuntu は AppArmor で許可されたアプリにしかそれを認めていません。
+
+`.deb` でインストールした場合は、インストール時に egov 用の AppArmor プロファイル（`/etc/apparmor.d/egov`）が入るので、何もしなくて動きます。
+
+zip 版は、置いた場所の `egov` を指定して、一度だけ次を実行してください（`sudo` が要ります）。
+場所を移したら、やり直してください。
+
+```bash
+EGOV="$(realpath ./egov)"   # 置いた egov のパス
+sudo tee /etc/apparmor.d/egov >/dev/null <<EOF
+abi <abi/4.0>,
+include <tunables/global>
+
+profile egov "$EGOV" flags=(unconfined) {
+  userns,
+
+  include if exists <local/egov>
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/egov
+```
+
+このプロファイルは egov にユーザー名前空間を許すだけで、それ以外は何も制限しません。
+環境変数 `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` でも起動はできますが、サンドボックスが外れるのでおすすめしません。
+
 ## リリース
 
 1. PR が `main` にマージされると [versionup.yml](.github/workflows/versionup.yml) がパッチバージョンを自動更新し、`chore: version x.y.z` の PR を作成・マージして `vx.y.z` タグを push します。
