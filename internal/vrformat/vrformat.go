@@ -68,6 +68,15 @@ func Detect(path string) Format {
 	return out
 }
 
+// DetectFileName はファイルを開かず、ファイル名だけで推定する。
+func DetectFileName(path string) Format {
+	f := FromFileName(path)
+	if !f.empty() {
+		f.Source = "filename"
+	}
+	return f
+}
+
 // --- ファイル名 ---
 
 var fisheyeToken = regexp.MustCompile(`^FISHEYE(\d{3})?$`)
