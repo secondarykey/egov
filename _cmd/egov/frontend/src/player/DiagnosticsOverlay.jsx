@@ -67,7 +67,7 @@ function audioSupport() {
   const md = navigator.mediaDevices
   return {
     secure:            window.isSecureContext ? 'はい' : 'いいえ',
-    mediaDevices:      md ? 'あり' : 'なし（安全なコンテキストでないと無い）',
+    mediaDevices:      md ? 'あり' : 'なし',
     setSinkId:         'setSinkId' in HTMLMediaElement.prototype ? 'あり' : 'なし',
     selectAudioOutput: typeof md?.selectAudioOutput === 'function' ? 'あり' : 'なし',
   }

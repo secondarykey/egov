@@ -17,6 +17,7 @@ import usePointerSeek from './player/usePointerSeek'
 import useKeyboardShortcuts from './player/useKeyboardShortcuts'
 import useVrView from './player/useVrView'
 import useMediaLoader from './player/useMediaLoader'
+import useAudioOutput, { AUDIO_OUTPUT_SUPPORTED } from './player/useAudioOutput'
 import TitleBar from './player/TitleBar'
 import ControlBar from './player/ControlBar'
 import MiniProgressBar from './player/MiniProgressBar'
@@ -211,6 +212,8 @@ export default function Player() {
     reloadMediaRef, applySourceFormat: vr.applySourceFormat, onMediaChange: handleMediaChange, fileFpsRef,
   })
 
+  const audioOut = useAudioOutput({ videoElRef })
+
   // 操作系設定を ref に反映する。起動時と設定ダイアログ保存時の両方から呼ばれる。
   const applyControlSettings = (c) => { controlSettingsRef.current = c }
   // VR のドラッグ感度とホイール速度も同じく両方から呼ばれる
@@ -243,6 +246,7 @@ export default function Player() {
         videoRef.current.volume = p.volume
         videoRef.current.muted  = p.muted
       }
+      audioOut.restoreAudioOutput(p)
       loadLanguages(url, p.language).then(langs => setAvailableLangs(langs))
     })
     // 音量・ミュート設定の適用と並走させると、反映前に再生が始まり
@@ -681,6 +685,10 @@ export default function Player() {
         onPlaybackRateChange={handlePlaybackRateChange}
         rangeLoop={rangeLoop}
         onRangeLoopToggle={handleRangeLoopToggle}
+        audioOutput={AUDIO_OUTPUT_SUPPORTED ? {
+          outputs: audioOut.outputs, activeId: audioOut.activeId,
+          onOpen: audioOut.refreshAudioOutputs, onSelect: audioOut.selectAudioOutput,
+        } : null}
         activeColor={activeColor}
         thumbVideoRef={thumbVideoRef}
         thumbCanvasRef={thumbCanvasRef}

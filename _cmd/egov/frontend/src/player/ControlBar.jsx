@@ -9,6 +9,7 @@ import FullscreenIcon     from '@mui/icons-material/Fullscreen'
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit'
 import RepeatIcon         from '@mui/icons-material/Repeat'
 import LinearScaleIcon    from '@mui/icons-material/LinearScale'
+import HeadphonesIcon     from '@mui/icons-material/Headphones'
 import { useTranslation } from 'react-i18next'
 import SeekBarArea from './SeekBarArea'
 import VideoInfoPanel from './VideoInfoPanel'
@@ -23,7 +24,7 @@ export default function ControlBar({
   fileName, filePath, fileFps, fullscreen, onFullscreenToggle,
   loop, onLoopToggle, playbackRate, onPlaybackRateChange, rangeLoop, onRangeLoopToggle, activeColor,
   thumbVideoRef, thumbCanvasRef, thumbEnabledRef, modeRef, vrStartRef,
-  rangeRef,
+  rangeRef, audioOutput,
 }) {
   const { t } = useTranslation()
   const volumeRef = useRef(null)
@@ -83,12 +84,14 @@ export default function ControlBar({
           valueLabelDisplay="auto"
           valueLabelFormat={v => `${Math.round(v * 100)}%`}
           sx={{
-            color: muted ? 'rgba(255,255,255,0.3)' : 'white', width: 160, py: '10px', mr: '20px !important',
+            color: muted ? 'rgba(255,255,255,0.3)' : 'white', width: 160, py: '10px',
+            mr: audioOutput ? undefined : '20px !important',
             '& .MuiSlider-track': { height: 9, border: 'none' },
             '& .MuiSlider-rail':  { height: 9 },
             '& .MuiSlider-thumb': { width: 16, height: 16 },
           }}
         />
+        {audioOutput && <AudioOutputButton {...audioOutput} activeColor={activeColor} />}
         </>)}
         </>)}
         <Typography noWrap sx={{
@@ -125,6 +128,63 @@ export default function ControlBar({
   )
 }
 
+// 下部バーのボタンから上に開く一覧の共通設定
+const menuProps = {
+  anchorOrigin:    { vertical: 'top',    horizontal: 'center' },
+  transformOrigin: { vertical: 'bottom', horizontal: 'center' },
+  slotProps: {
+    paper: {
+      sx: {
+        ...barStyle,
+        backgroundImage: 'none',
+        border: '1px solid rgba(255,255,255,0.15)',
+        borderRadius: 2,
+      },
+    },
+  },
+}
+
+// 音声の出力先のボタン（Windows のみ）。押すと上に出力先の一覧が開く。既定以外のときは強調色で出す
+function AudioOutputButton({ outputs, activeId, onOpen, onSelect, activeColor }) {
+  const { t } = useTranslation()
+  const [anchorEl, setAnchorEl] = useState(null)
+  const open = Boolean(anchorEl)
+  const items = [{ id: '', label: t('controls.audioOutputDefault') }, ...outputs]
+
+  return (
+    <>
+      <Tooltip title={t('controls.audioOutput')} placement="top">
+        <IconButton
+          onClick={e => {
+            if (open) { setAnchorEl(null); return }
+            setAnchorEl(e.currentTarget)
+            onOpen()
+          }}
+          sx={{
+            color: activeId ? activeColor : open ? 'white' : 'rgba(255,255,255,0.3)',
+            width: 28, height: 28, mr: '20px !important',
+          }}
+        >
+          <HeadphonesIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+      <Menu open={open} anchorEl={anchorEl} onClose={() => setAnchorEl(null)} {...menuProps}>
+        {items.map(o => (
+          <MenuItem
+            key={o.id || 'default'}
+            selected={o.id === activeId}
+            onClick={() => { setAnchorEl(null); onSelect(o) }}
+            sx={{ fontSize: '0.9rem', justifyContent: 'space-between', gap: 1.5 }}
+          >
+            {o.label}
+            <CheckIcon fontSize="small" sx={{ visibility: o.id === activeId ? 'visible' : 'hidden' }} />
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
+  )
+}
+
 // 再生速度のボタン。押すと上に速度の一覧が開く。等速以外のときは強調色で出す
 function PlaybackRateButton({ rate, onChange, activeColor }) {
   const { t } = useTranslation()
@@ -144,23 +204,7 @@ function PlaybackRateButton({ rate, onChange, activeColor }) {
           <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1 }}>{rate}×</Typography>
         </IconButton>
       </Tooltip>
-      <Menu
-        open={open}
-        anchorEl={anchorEl}
-        onClose={() => setAnchorEl(null)}
-        anchorOrigin={{ vertical: 'top',    horizontal: 'center' }}
-        transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        slotProps={{
-          paper: {
-            sx: {
-              ...barStyle,
-              backgroundImage: 'none',
-              border: '1px solid rgba(255,255,255,0.15)',
-              borderRadius: 2,
-            },
-          },
-        }}
-      >
+      <Menu open={open} anchorEl={anchorEl} onClose={() => setAnchorEl(null)} {...menuProps}>
         {PLAYBACK_RATES.map(r => (
           <MenuItem
             key={r}

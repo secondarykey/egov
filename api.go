@@ -108,6 +108,14 @@ func (a *API) UpdatePlaybackSettings(volume float64, muted bool, thumbnailEnable
 	})
 }
 
+// UpdateAudioOutput saves the audio output device (empty id = OS default).
+func (a *API) UpdateAudioOutput(id string, label string) {
+	a.update(func(s *Settings) {
+		s.Playback.AudioOutputID = id
+		s.Playback.AudioOutputLabel = label
+	})
+}
+
 // UpdateVRSettings replaces the VR configuration and saves to disk.
 func (a *API) UpdateVRSettings(vr VRSettings) {
 	a.update(func(s *Settings) { s.VR = vr })

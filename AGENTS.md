@@ -61,7 +61,7 @@ wails3 task local:install   # ビルドしてコピーするだけ（版上げ�
   フロントの変更を入れるにはビルドし直す
 - **Frontend**: `src/Player.jsx` は状態・設定・入力処理をつなぐ役。処理の塊は `src/player/` の
   カスタムフック（`useMediaLoader`・`useVrView`・`usePointerSeek`・`useKeyboardShortcuts`・
-  `useDropWatchdog`・`useThreeScene`）に、描画は同じ場所のコンポーネントに置く。
+  `useDropWatchdog`・`useThreeScene`・`useAudioOutput`）に、描画は同じ場所のコンポーネントに置く。
   高頻度で更新する部分（シークバー・時間表示）は `memo` で切り離してある
 - Three.js（`r0.184`）＋ MUI。表示モードは `normal` / `free` / `vr`（設定の旧名 `fit` は
   `Settings.normalize()` が `normal` へ移す）
@@ -113,6 +113,12 @@ wails3 task local:install   # ビルドしてコピーするだけ（版上げ�
 - アニメーションかどうかは拡張子ではなく中身で判定する（`.png` の APNG があるため）
 - WebP の fork（`github.com/secondarykey/image`）の `replace` はルートと `_cmd/egov` の
   **両方の go.mod** にある。更新するときは両方を上げる
+
+### 音声の出力先
+- 出力先の切り替えは **Windows だけ**（WebView2 の `setSinkId`）。macOS の WKWebView は `mediaDevices` が無く、
+  Linux の WebKitGTK は `setSinkId` が無い（2026-12 に診断オーバーレイで確認）
+- 出力先の名前と ID はマイクの許可を得るまで返らず、許可を得るには一瞬マイクを開く（OS の「マイク使用中」表示が出る）。
+  開くのは一覧を開いたときと、既定以外を保存しているときの起動時だけにする
 
 ### 切り出し
 - 開始点は直前のキーフレームにスナップされる。読み込み中の元ファイルへの上書きは必ず弾く
