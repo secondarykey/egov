@@ -106,3 +106,6 @@ AGENTS.md の「守ること」がすべて前提。そのうち Player まわ�
 - `<video>`・`VideoTexture`・`WebGLRenderer` を2つ目に作らない
 - 画像のときは video の `src` を `removeAttribute('src')` + `load()` で外す
 - ファイルの読み込みは設定の適用（音量・ミュート）が終わってから。`settingsReady` の順序を保つ
+- ←/→ のシークは `useKeyboardShortcuts` だけが受け持つ。シークバー（MUI Slider）のつまみに
+  フォーカスを残さず、キー操作の `onChangeCommitted` ではシークしない。残すと UI を隠している間の
+  古い値 +0.1 秒へ動画を戻してから +N 秒するので、押しても同じ地点にしか着地しなくなる

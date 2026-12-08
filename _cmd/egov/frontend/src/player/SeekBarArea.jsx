@@ -275,9 +275,23 @@ const SeekBarArea = memo(function SeekBarArea({
         size="small"
         min={0} max={duration || 0} step={0.1}
         value={currentTime}
-        onMouseDown={() => { seekDragging.current = true }}
+        // MUI は左ボタン以外のドラッグを始めず onChangeCommitted も来ないので、
+        // 右・中ボタンで立てると解除されず、シークバーの追従が止まったままになる
+        onMouseDown={(e) => { if (e.button === 0) seekDragging.current = true }}
         onChange={(_, v) => setCurrentTime(v)}
-        onChangeCommitted={(_, v) => {
+        onChangeCommitted={(e, v) => {
+          // つまみにフォーカスを残さない。残ると ←/→ を MUI が先に受けて、
+          // シークバーの値（UI を隠している間は更新を止めていて古い）+0.1 秒へ
+          // 動画を戻し、そこから useKeyboardShortcuts が +N 秒するため、
+          // 押しても同じ地点にしか着地しなくなる。
+          const focused = seekBarRef.current?.contains(document.activeElement)
+          if (focused) document.activeElement.blur()
+          // ←/→ は useKeyboardShortcuts の担当。Tab などでフォーカスが来ていても
+          // キー操作ではシークしない
+          if (e?.type === 'keydown') {
+            seekDragging.current = false
+            return
+          }
           let target = v
           if (rangeLoop && rangePoint1 !== null && rangePoint2 !== null) {
             const start = Math.min(rangePoint1, rangePoint2)
