@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Box, Collapse, IconButton, Menu, MenuItem, Slider, Stack, Tooltip, Typography } from '@mui/material'
 import CheckIcon          from '@mui/icons-material/Check'
 import PlayArrowIcon      from '@mui/icons-material/PlayArrow'
@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import SeekBarArea from './SeekBarArea'
 import VideoInfoPanel from './VideoInfoPanel'
 import TimeDisplay from './TimeDisplay'
-import { barStyle } from './utils'
+import { barStyle, blurFocusWithin } from './utils'
 
 const PLAYBACK_RATES = [0.5, 1, 1.5, 2]
 
@@ -27,6 +27,7 @@ export default function ControlBar({
   rangeRef,
 }) {
   const { t } = useTranslation()
+  const volumeRef = useRef(null)
 
   return (
     <Box sx={{
@@ -69,11 +70,17 @@ export default function ControlBar({
           {muted ? <VolumeOffIcon /> : <VolumeUpIcon />}
         </IconButton>
         <Slider
+          ref={volumeRef}
           size="small"
           min={0} max={1} step={0.01}
           value={volume}
           onChange={onVolumeChange}
-          onChangeCommitted={onVolumeCommitted}
+          onChangeCommitted={(e, v) => {
+            // マウスで触り終えたらフォーカスを外す。残ると ←/→ で音量も変わってしまう。
+            // キー操作（Tab で来たとき）はそのまま音量の操作として残す
+            if (e?.type !== 'keydown') blurFocusWithin(volumeRef.current)
+            onVolumeCommitted(e, v)
+          }}
           valueLabelDisplay="auto"
           valueLabelFormat={v => `${Math.round(v * 100)}%`}
           sx={{

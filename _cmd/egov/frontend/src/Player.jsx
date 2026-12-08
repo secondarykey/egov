@@ -774,8 +774,8 @@ export default function Player() {
 
       {thumbGridOpen && mode === 'normal' && (
         <ThumbnailGrid
+          key={thumbCacheKey}
           src={videoRef.current?.src}
-          duration={duration}
           rotation={rotation}
           gridSize={controlSettingsRef.current.thumbnailGridSize}
           aspect={thumbAspect}

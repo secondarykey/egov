@@ -7,6 +7,17 @@ import { useEffect } from 'react'
 // どちらもマウント時に一度だけ登録する。最新の値は ref から読み、渡された関数
 // （doZoneSeek・setDiagOpen）は初回のものを持ち続ける。依存配列に足すと
 // リスナーの付け外しのたびにコマ送りのラッチ（frameSeeking）が失われる。
+//
+// ←/→ を自分で使う部品にフォーカスがあるときは譲る（ownsArrowKeys）。
+// 譲らないと、設定ダイアログや VR 視点のスライダーを動かすたびに裏で動画までシークする。
+// シークバー（data-arrow-seek）はキーではシークしない作りなので、譲らずにこちらで扱う。
+const ownsArrowKeys = (el) => {
+  if (!el?.closest || el === document.body) return false
+  if (el.closest('[data-arrow-seek]')) return false
+  if (el.closest('[role="dialog"]')) return true
+  return el.matches('input, select, textarea, [contenteditable="true"], [role="slider"]')
+}
+
 export default function useKeyboardShortcuts({ videoRef, videoElRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen }) {
   // 診断オーバーレイの開閉。Three.js の初期化が失敗していても使えるよう、
   // video 要素に依存しない独立した effect にしている。
@@ -40,6 +51,7 @@ export default function useKeyboardShortcuts({ videoRef, videoElRef, detectedFps
 
     const onKeyDown = (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      if (ownsArrowKeys(e.target)) return
       const media = videoRef.current
       if (!media?.src) return
       e.preventDefault()
