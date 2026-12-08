@@ -153,3 +153,9 @@ jobs:
 
           また macOS 版は Apple Silicon (arm64) 専用です。Intel Mac では動作しません。
 
+          ### ⚠️ Linux 版をお使いの方へ
+
+          Ubuntu 23.10 以降では、AppArmor の制限で WebKitGTK のサンドボックスが動かず、そのままでは起動時にエラーになります。
+          起動する前に、README の「[Linux 版の実行について](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#linux-版の実行について)」の手順で、
+          egov 用の AppArmor プロファイルを一度だけ入れてください。
+
