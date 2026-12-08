@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Box, Button, Typography } from '@mui/material'
 import { Clipboard } from '@wailsio/runtime'
-import { describeElement } from './utils'
 
 // 再生できない環境（特にLinux/WebKitGTK）の切り分け用オーバーレイ。
 // devtoolsの無いプロダクションビルドでも Ctrl+Shift+D で開ける。
@@ -11,13 +10,6 @@ import { describeElement } from './utils'
 //   1. HTTP取得/CORS  … fetch(Range) の結果と networkState
 //   2. デコード        … readyState / videoWidth / currentTime / 2D drawImage
 //   3. WebGLへの転送   … webgl の vendor/renderer と frames/renders カウンタ
-//
-// 「左右キーでのシークが効かなくなる」切り分け用に、seeking・キーの受け先・
-// 最後の ←/→ の扱い（useKeyboardShortcuts の lastArrowKeyRef）も出す。
-//   ウィンドウにフォーカスが無い → キーがページに届いていない
-//   最後の ←/→ が「届かず」      → 範囲ループの印など途中の要素が取った
-//   シークしたのに位置が戻る/進まない、seeking=true のまま → 範囲ループかデコーダの停止
-//   着地が狙いより手前、または着地1秒後に手前へ戻る → シークの着地点の問題（素材側の可能性）
 
 const NETWORK_STATE = ['EMPTY', 'IDLE', 'LOADING', 'NO_SOURCE']
 const READY_STATE   = ['HAVE_NOTHING', 'HAVE_METADATA', 'HAVE_CURRENT_DATA', 'HAVE_FUTURE_DATA', 'HAVE_ENOUGH_DATA']
@@ -100,14 +92,6 @@ async function micPermissionState() {
   }
 }
 
-// 最後の ←/→ の記録（useKeyboardShortcuts）を1行にする
-function arrowKeyText(k) {
-  if (!k) return '(まだ押されていない)'
-  const ago = ((Date.now() - k.at) / 1000).toFixed(1)
-  const landed = k.landed ? ` 着地=${k.landed} 着地1秒後=${k.after1s ?? '…'}` : ''
-  return `${k.key}${k.repeat ? '(repeat)' : ''} ${ago}秒前 target=${k.target} 結果=${k.result}${landed}`
-}
-
 // クリップボードへ書き込む。Wails ランタイム（ネイティブ）を優先する。
 // wails://localhost は secure context 扱いにならないことがあり、
 // navigator.clipboard が使えない環境があるため。
@@ -135,7 +119,7 @@ async function writeClipboard(text) {
   }
 }
 
-export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRef, renderCountRef, renderPathRef, lastPlayErrorRef, lastArrowKeyRef, onClose }) {
+export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRef, renderCountRef, renderPathRef, lastPlayErrorRef, onClose }) {
   const [info, setInfo]   = useState(null)
   const [fetchResult, setFetchResult] = useState('未実行')
   const [copyStatus, setCopyStatus]   = useState('')
@@ -212,10 +196,6 @@ export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRe
       size: video ? `${video.videoWidth}x${video.videoHeight}` : '-',
       time: video ? `${video.currentTime.toFixed(2)} / ${Number.isFinite(video.duration) ? video.duration.toFixed(2) : '?'}` : '-',
       playback: video ? `paused=${video.paused} muted=${video.muted} volume=${video.volume}` : '-',
-      seeking: video ? String(video.seeking) : '-',
-      // オーバーレイのボタンを押すとそこへ移るので、押す前の値を見ること
-      focus: `hasFocus=${document.hasFocus()} activeElement=${describeElement(document.activeElement)}`,
-      arrowKey: arrowKeyText(lastArrowKeyRef?.current),
       rvfc: typeof videoRef.current?.requestVideoFrameCallback === 'function' ? 'あり' : 'なし',
       renderPath: renderPathRef?.current === 'raf' ? 'requestAnimationFrame' : 'requestVideoFrameCallback',
       frames: `${frameCountRef.current} frames / ${renderCountRef.current} renders`,
@@ -225,7 +205,7 @@ export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRe
       audio: audioSupport(),
       sinkId: video && 'sinkId' in video ? (video.sinkId ? `[${shortId(video.sinkId)}]` : '(既定)') : '-',
     })
-  }, [videoRef, rendererRef, frameCountRef, renderCountRef, renderPathRef, lastPlayErrorRef, lastArrowKeyRef])
+  }, [videoRef, rendererRef, frameCountRef, renderCountRef, renderPathRef, lastPlayErrorRef])
 
   // 1秒ごとの自動更新。値を選択・コピーしている最中に書き換わると
   // 選択が外れるため、停止できるようにしてある。
@@ -268,9 +248,6 @@ export default function DiagnosticsOverlay({ videoRef, rendererRef, frameCountRe
     ['resolution',   '解像度',         info.size],
     ['currentTime',  '再生位置',       info.time],
     ['playbackState','再生状態',       info.playback],
-    ['seeking',      'シーク中',       info.seeking],
-    ['focus',        'キーの受け先',   info.focus],
-    ['lastArrowKey', '最後の←/→',      info.arrowKey],
     ['playError',    'play()拒否理由', info.playError],
     ['rvfc',         'rVFC',           info.rvfc],
     ['renderPath',   '描画経路',       info.renderPath],
