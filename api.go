@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"egov/internal/mp4cut"
+	"egov/internal/mp4info"
 	"egov/internal/vrformat"
 )
 
@@ -107,6 +108,14 @@ func (a *API) UpdatePlaybackSettings(volume float64, muted bool, thumbnailEnable
 	})
 }
 
+// UpdateAudioOutput saves the audio output device (empty id = OS default).
+func (a *API) UpdateAudioOutput(id string, label string) {
+	a.update(func(s *Settings) {
+		s.Playback.AudioOutputID = id
+		s.Playback.AudioOutputLabel = label
+	})
+}
+
 // UpdateVRSettings replaces the VR configuration and saves to disk.
 func (a *API) UpdateVRSettings(vr VRSettings) {
 	a.update(func(s *Settings) { s.VR = vr })
@@ -166,9 +175,38 @@ type VRFormat struct {
 // DetectVRFormat は path のメタデータ（Spherical Video V1/V2）とファイル名から
 // VR 素材の形式を推定する。ファイルが開けない場合はファイル名だけで推定する
 // （ローカルパスの無い Blob 読み込みでもファイル名を渡せば使える）。
+// ユーザーが開いていない path は中身を読まず、ファイル名だけで推定する。
 func (a *API) DetectVRFormat(path string) VRFormat {
-	f := vrformat.Detect(path)
+	var f vrformat.Format
+	if a.files.IsAllowed(path) {
+		f = vrformat.Detect(path)
+	} else {
+		f = vrformat.DetectFileName(path)
+	}
 	return VRFormat{Start: f.Start, Projection: f.Projection, FOV: f.FOV, Source: f.Source}
+}
+
+// VideoFrameRate は MP4 / MOV の映像トラックの平均フレームレートを返す。読めない形式
+// （MKV・WebM など）や、ユーザーが開いていない path では 0。video 要素からは読めないので、
+// フロントが再生中に測れないとき（一時停止中・等速以外）の表示に使う。
+func (a *API) VideoFrameRate(path string) float64 {
+	if !a.files.IsAllowed(path) {
+		return 0
+	}
+	fps, err := mp4info.FrameRate(path)
+	if err != nil {
+		return 0
+	}
+	return fps
+}
+
+// checkAllowed はフロントから受け取った path がユーザーの開いたファイルかを確かめる。
+// HTTP 配信（fileserver.go）と同じく、binding も許可リストにあるファイルしか扱わない。
+func (a *API) checkAllowed(path string) error {
+	if !a.files.IsAllowed(path) {
+		return fmt.Errorf("開いていないファイルは扱えません: %s", path)
+	}
+	return nil
 }
 
 // extractableExts は無劣化切り出し（ExtractRange）に対応する拡張子。
@@ -179,7 +217,11 @@ var extractableExts = map[string]struct{}{
 }
 
 // CanExtract reports whether path can be range-extracted without re-encoding.
+// ユーザーが開いていない path は false。
 func (a *API) CanExtract(path string) bool {
+	if !a.files.IsAllowed(path) {
+		return false
+	}
 	_, ok := extractableExts[strings.ToLower(filepath.Ext(path))]
 	return ok
 }
@@ -200,6 +242,9 @@ func (a *API) SuggestExtractTarget(path string, startSec, endSec float64) (Extra
 	if path == "" {
 		return ExtractTarget{}, fmt.Errorf("切り出し元のファイルが不明です")
 	}
+	if err := a.checkAllowed(path); err != nil {
+		return ExtractTarget{}, err
+	}
 	dst, err := uniqueExtractPath(path, startSec, endSec)
 	if err != nil {
 		return ExtractTarget{}, err
@@ -219,6 +264,9 @@ type ExtractTarget struct {
 func (a *API) ExtractRange(path string, startSec, endSec float64, dstPath string) (ExtractResult, error) {
 	if path == "" {
 		return ExtractResult{}, fmt.Errorf("切り出し元のファイルが不明です")
+	}
+	if err := a.checkAllowed(path); err != nil {
+		return ExtractResult{}, err
 	}
 	if !a.CanExtract(path) {
 		return ExtractResult{}, fmt.Errorf("%s は無劣化切り出しに対応していません", filepath.Ext(path))

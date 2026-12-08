@@ -17,6 +17,7 @@ import usePointerSeek from './player/usePointerSeek'
 import useKeyboardShortcuts from './player/useKeyboardShortcuts'
 import useVrView from './player/useVrView'
 import useMediaLoader from './player/useMediaLoader'
+import useAudioOutput, { AUDIO_OUTPUT_SUPPORTED } from './player/useAudioOutput'
 import TitleBar from './player/TitleBar'
 import ControlBar from './player/ControlBar'
 import MiniProgressBar from './player/MiniProgressBar'
@@ -118,7 +119,14 @@ export default function Player() {
   })
   const { doZoneSeek } = pointerSeek
 
-  useKeyboardShortcuts({ videoRef, videoElRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen })
+  // ファイルから読んだフレームレート（useMediaLoader が書き、コマ送りが読む）。
+  // コマ送りのフックが先に呼ばれるので Player で持って両方へ渡す
+  const fileFpsRef = useRef(0)
+  // handlePlaybackRateChange は下で定義するので、呼ぶ時点で解決する
+  useKeyboardShortcuts({
+    videoRef, videoElRef, fileFpsRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen,
+    onPlaybackRateChange: (rate) => handlePlaybackRateChange(rate, { flashUI: true }),
+  })
 
   // VR の視点・保存・リセット・オーバーレイ・マウス操作
   const vr = useVrView({ mode, mountRef, vrUniformsRef, syncVrSizeRef, requestRenderRef, vrInputRef })
@@ -175,6 +183,7 @@ export default function Player() {
   // メディアを開いたときにプレイヤー側で片付けるもの（useMediaLoader から呼ばれる）。
   // 一度だけ登録するリスナー経由で初回の関数のまま呼ばれるので、ref と setter だけを使う
   const handleMediaChange = ({ kind, url }) => {
+    detectedFpsRef.current = 0   // 実測値は前のファイルのもの
     thumbHoverRef.current = thumbEnabledRef.current && kind === 'video'
     thumbCacheRef.current = null
     resetRangeLoop()
@@ -194,14 +203,16 @@ export default function Player() {
 
   // メディア（動画・静止画・アニメーション画像）を開く・読み込み直す
   const {
-    fileName, canExtract, isImage, isAnim,
+    fileName, canExtract, isImage, isAnim, fileFps,
     filePathRef, mediaKindRef, lastPlayErrorRef,
     loadFilePath, handleOpenFile, reloadMedia, safePlay,
   } = useMediaLoader({
     videoRef, videoElRef, showImageRef, showVideoRef, showCanvasRef, refreshCanvasRef,
     setPaused, setDuration, setVideoEl, setVideoError, setNotice,
-    reloadMediaRef, applySourceFormat: vr.applySourceFormat, onMediaChange: handleMediaChange,
+    reloadMediaRef, applySourceFormat: vr.applySourceFormat, onMediaChange: handleMediaChange, fileFpsRef,
   })
+
+  const audioOut = useAudioOutput({ videoElRef })
 
   // 操作系設定を ref に反映する。起動時と設定ダイアログ保存時の両方から呼ばれる。
   const applyControlSettings = (c) => { controlSettingsRef.current = c }
@@ -235,6 +246,7 @@ export default function Player() {
         videoRef.current.volume = p.volume
         videoRef.current.muted  = p.muted
       }
+      audioOut.restoreAudioOutput(p)
       loadLanguages(url, p.language).then(langs => setAvailableLangs(langs))
     })
     // 音量・ミュート設定の適用と並走させると、反映前に再生が始まり
@@ -460,7 +472,13 @@ export default function Player() {
 
   // 再生速度。ファイルを替えても引き継ぐので、video 要素の defaultPlaybackRate にも持たせる
   // （load() で playbackRate は defaultPlaybackRate へ戻る。AnimPlayer はここから初期値を取る）
-  const handlePlaybackRateChange = (rate) => {
+  // キーで変えたとき（flashUI）は、隠れている操作バーを一時的に出して速度の表示を見せる
+  const handlePlaybackRateChange = (rate, { flashUI = false } = {}) => {
+    if (flashUI) {
+      setShowUI(true)
+      clearTimeout(hideTimer.current)
+      hideTimer.current = setTimeout(() => setShowUI(false), controlSettingsRef.current.uiHideDelayMs)
+    }
     setPlaybackRate(rate)
     if (videoRef.current) videoRef.current.playbackRate = rate
     const el = videoElRef.current
@@ -658,6 +676,7 @@ export default function Player() {
         onVolumeCommitted={handleVolumeCommitted}
         fileName={fileName}
         filePath={filePathRef.current}
+        fileFps={fileFps}
         fullscreen={fullscreen}
         onFullscreenToggle={handleFullscreenToggle}
         loop={loop}
@@ -666,6 +685,10 @@ export default function Player() {
         onPlaybackRateChange={handlePlaybackRateChange}
         rangeLoop={rangeLoop}
         onRangeLoopToggle={handleRangeLoopToggle}
+        audioOutput={AUDIO_OUTPUT_SUPPORTED ? {
+          outputs: audioOut.outputs, activeId: audioOut.activeId,
+          onOpen: audioOut.refreshAudioOutputs, onSelect: audioOut.selectAudioOutput,
+        } : null}
         activeColor={activeColor}
         thumbVideoRef={thumbVideoRef}
         thumbCanvasRef={thumbCanvasRef}

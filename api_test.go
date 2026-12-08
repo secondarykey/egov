@@ -141,3 +141,70 @@ func TestIsMediaFile(t *testing.T) {
 		}
 	}
 }
+
+// パスを受け取る binding は、ユーザーが開いた（許可リストにある）ファイルしか扱わない。
+func TestBindingsRequireOpenedFile(t *testing.T) {
+	dir := t.TempDir()
+	opened := filepath.Join(dir, "opened_SBS_180.mp4")
+	other := filepath.Join(dir, "other_SBS_180.mp4")
+	for _, p := range []string{opened, other} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := NewLocalFiles(1234, "tok")
+	a := NewApi("", files, NewSettingsStore(nil), "", NewAnimStore())
+	if _, err := a.OpenLocalFile(opened); err != nil {
+		t.Fatal(err)
+	}
+
+	if !a.CanExtract(opened) {
+		t.Error("CanExtract(opened) = false")
+	}
+	if a.CanExtract(other) {
+		t.Error("CanExtract(other) = true")
+	}
+	if _, err := a.SuggestExtractTarget(opened, 2, 7); err != nil {
+		t.Errorf("SuggestExtractTarget(opened): %v", err)
+	}
+	if _, err := a.SuggestExtractTarget(other, 2, 7); err == nil {
+		t.Error("SuggestExtractTarget(other): expected error")
+	}
+	if _, err := a.ExtractRange(other, 2, 7, filepath.Join(dir, "cut.mp4")); err == nil {
+		t.Error("ExtractRange(other): expected error")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cut.mp4")); !os.IsNotExist(err) {
+		t.Error("ExtractRange(other) wrote a file")
+	}
+	if _, err := a.OpenAnimation(other); err == nil {
+		t.Error("OpenAnimation(other): expected error")
+	}
+
+	// 開いていないファイルは中身を読まず、ファイル名だけで推定する
+	want := VRFormat{Start: "left", Projection: "equirect", FOV: 180, Source: "filename"}
+	if got := a.DetectVRFormat(other); got != want {
+		t.Errorf("DetectVRFormat(other) = %+v, want %+v", got, want)
+	}
+	if got := a.DetectVRFormat("name_only_SBS_180.mp4"); got != want {
+		t.Errorf("DetectVRFormat(name only) = %+v, want %+v", got, want)
+	}
+}
+
+func TestVideoFrameRate(t *testing.T) {
+	sample, err := filepath.Abs(filepath.Join("internal", "mp4cut", "testdata", "sample.mp4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := NewLocalFiles(1234, "tok")
+	a := NewApi("", files, NewSettingsStore(nil), "", NewAnimStore())
+
+	if got := a.VideoFrameRate(sample); got != 0 {
+		t.Errorf("before open = %v, want 0", got)
+	}
+	if _, err := a.OpenLocalFile(sample); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.VideoFrameRate(sample); got != 30 {
+		t.Errorf("= %v, want 30", got)
+	}
+}

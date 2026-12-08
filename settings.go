@@ -48,6 +48,11 @@ type PlaybackSettings struct {
 	ThumbnailEnabled bool    `json:"thumbnailEnabled"`
 	Language         string  `json:"language"`
 	ActiveColor      string  `json:"activeColor"`
+	// AudioOutputID / AudioOutputLabel は音声の出力先（Windows のみ。WebView2 の setSinkId）。
+	// 空なら OS の既定の出力先。ID は WebView のプロファイルを消すと変わるので、
+	// 見つからないときは名前で探し直す。
+	AudioOutputID    string `json:"audioOutputId"`
+	AudioOutputLabel string `json:"audioOutputLabel"`
 }
 
 type ControlSettings struct {

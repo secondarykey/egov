@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dialogs } from '@wailsio/runtime'
 import { useTranslation } from 'react-i18next'
-import { CanExtract, CloseAnimation, DetectVRFormat, MediaFilePattern, OpenAnimation, OpenLocalFile } from '../../bindings/egov/api'
+import { CanExtract, CloseAnimation, DetectVRFormat, MediaFilePattern, OpenAnimation, OpenLocalFile, VideoFrameRate } from '../../bindings/egov/api'
 import AnimPlayer from './AnimPlayer'
 import { isImagePath, mayBeAnimatedPath } from './utils'
 
@@ -31,13 +31,14 @@ const newRecovery = () => ({ loaded: false, attempts: 0, at: 0, failPos: -1, res
 export default function useMediaLoader({
   videoRef, videoElRef, showImageRef, showVideoRef, showCanvasRef, refreshCanvasRef,
   setPaused, setDuration, setVideoEl, setVideoError, setNotice,
-  reloadMediaRef, applySourceFormat, onMediaChange,
+  reloadMediaRef, applySourceFormat, onMediaChange, fileFpsRef,
 }) {
   const { t } = useTranslation()
   const [fileName,   setFileName]   = useState('')
   const [canExtract, setCanExtract] = useState(false)   // 無劣化切り出しが可能なコンテナか
   const [isImage,    setIsImage]    = useState(false)   // 静止画を表示中か（VR・再生系UIを無効にする）
   const [isAnim,     setIsAnim]     = useState(false)   // アニメーション画像を再生中か（VR・サムネイル系を無効にする）
+  const [fileFps,    setFileFps]    = useState(0)       // ファイル（MP4 / MOV）から読んだ平均フレームレート。読めなければ 0
 
   const loadSeqRef       = useRef(0)         // 非同期の応答が前のファイルのものでないかの判定用
   const filePathRef      = useRef('')        // 再生中ファイルのローカルパス（切り出し元）
@@ -141,6 +142,23 @@ export default function useMediaLoader({
     applySourceFormat(f)
   }
 
+  // ファイルからフレームレートを読む（MP4 / MOV のみ）。一時停止中のコマ送りの幅と情報パネルに使う。
+  // ref（コマ送りのキー操作が読む）と state（情報パネルの表示）の両方に入れる
+  const applyFileFps = (fps) => {
+    fileFpsRef.current = fps
+    setFileFps(fps)
+  }
+  const readFileFps = async (path, seq) => {
+    let fps = 0
+    try {
+      fps = await VideoFrameRate(path) || 0
+    } catch (err) {
+      console.warn('VideoFrameRate failed:', err)
+    }
+    if (seq !== loadSeqRef.current) return
+    applyFileFps(fps)
+  }
+
   // 動画・画像の読み込みの共通部分。
   // 画像のときは video 要素を空にする。以後の再生・シーク・コマ送り・サムネイルは
   // すべて video.src の有無で早期 return するので、個別に分岐しなくて済む。
@@ -180,6 +198,7 @@ export default function useMediaLoader({
     setFileName(name)
     filePathRef.current = path
     setCanExtract(false)
+    applyFileFps(0)
     setIsImage(kind === 'image')
     setIsAnim(kind === 'anim')
 
@@ -232,7 +251,10 @@ export default function useMediaLoader({
     video.src = url
     safePlay(video)
     setPaused(false)
-    if (path) CanExtract(path).then(setCanExtract)
+    if (path) {
+      CanExtract(path).then(setCanExtract)
+      readFileFps(path, seq)
+    }
     applyDetectedFormat(path || name, seq)
   }
 
@@ -269,7 +291,7 @@ export default function useMediaLoader({
   }
 
   return {
-    fileName, canExtract, isImage, isAnim,
+    fileName, canExtract, isImage, isAnim, fileFps,
     filePathRef, mediaKindRef, lastPlayErrorRef,
     loadFilePath, handleOpenFile, reloadMedia, safePlay,
   }
