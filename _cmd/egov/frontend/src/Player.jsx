@@ -118,7 +118,7 @@ export default function Player() {
   })
   const { doZoneSeek } = pointerSeek
 
-  useKeyboardShortcuts({ videoRef, videoElRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen })
+  const { lastArrowKeyRef } = useKeyboardShortcuts({ videoRef, videoElRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen })
 
   // VR の視点・保存・リセット・オーバーレイ・マウス操作
   const vr = useVrView({ mode, mountRef, vrUniformsRef, syncVrSizeRef, requestRenderRef, vrInputRef })
@@ -795,6 +795,7 @@ export default function Player() {
           renderCountRef={renderCountRef}
           renderPathRef={renderPathRef}
           lastPlayErrorRef={lastPlayErrorRef}
+          lastArrowKeyRef={lastArrowKeyRef}
           onClose={() => setDiagOpen(false)}
         />
       )}

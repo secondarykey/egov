@@ -209,6 +209,7 @@ const SeekBarArea = memo(function SeekBarArea({
           <Box
             key={i}
             tabIndex={-1}
+            data-diag="range-marker"
             sx={{
               position: 'absolute', zIndex: 3, cursor: 'ew-resize',
               left: `${(point / duration) * 100}%`,

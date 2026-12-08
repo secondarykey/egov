@@ -20,6 +20,22 @@ export const rad2deg = (r) => (r * 180) / Math.PI
 
 export const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 
+// 診断表示用に要素を短く書き表す（例: BUTTON[aria-label="Play"]、DIV{range-marker}）。
+// MUI のクラス名は生成名で読めないので使わず、data-diag・role・ラベルで見分ける。
+export const describeElement = (el) => {
+  if (!el) return '(なし)'
+  if (el === document.body) return 'BODY'
+  let s = el.tagName || String(el)
+  if (el.id) s += `#${el.id}`
+  const diag  = el.getAttribute?.('data-diag')
+  const role  = el.getAttribute?.('role')
+  const label = el.getAttribute?.('aria-label') || el.getAttribute?.('title')
+  if (diag)  s += `{${diag}}`
+  if (role)  s += `[role=${role}]`
+  if (label) s += `[aria-label="${label}"]`
+  return s
+}
+
 // 描画結果の平行移動の上限（1.0 = ウィンドウの半分）。
 // 透視投影は画面座標をいくら伸ばしても視線角が90°に漸近するだけなので
 // 180°素材なら黒帯は出ないが、Panini/ステレオ投影は有限の画面座標で
