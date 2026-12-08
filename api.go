@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"egov/internal/mp4cut"
+	"egov/internal/mp4info"
 	"egov/internal/vrformat"
 )
 
@@ -175,6 +176,20 @@ func (a *API) DetectVRFormat(path string) VRFormat {
 		f = vrformat.DetectFileName(path)
 	}
 	return VRFormat{Start: f.Start, Projection: f.Projection, FOV: f.FOV, Source: f.Source}
+}
+
+// VideoFrameRate は MP4 / MOV の映像トラックの平均フレームレートを返す。読めない形式
+// （MKV・WebM など）や、ユーザーが開いていない path では 0。video 要素からは読めないので、
+// フロントが再生中に測れないとき（一時停止中・等速以外）の表示に使う。
+func (a *API) VideoFrameRate(path string) float64 {
+	if !a.files.IsAllowed(path) {
+		return 0
+	}
+	fps, err := mp4info.FrameRate(path)
+	if err != nil {
+		return 0
+	}
+	return fps
 }
 
 // checkAllowed はフロントから受け取った path がユーザーの開いたファイルかを確かめる。

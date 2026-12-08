@@ -116,10 +116,6 @@ func FromFileName(path string) Format {
 
 // --- メタデータ ---
 
-// maxMoovSize は読み込む moov の上限。moov はサンプルテーブルなので数時間の
-// 動画でも数十MB程度に収まる。壊れたサイズ値で巨大な確保をしないための保険。
-const maxMoovSize = 512 << 20
-
 // sphericalV1UUID は Spherical Video V1 の XML を入れる uuid box の識別子。
 var sphericalV1UUID = []byte{0xff, 0xcc, 0x82, 0x63, 0xf8, 0x55, 0x4a, 0x93, 0x88, 0x14, 0x58, 0x7a, 0x02, 0x52, 0x1f, 0xdd}
 
@@ -135,7 +131,7 @@ func FromMetadata(path string) (Format, error) {
 	}
 	defer fp.Close()
 
-	moov, err := isobmff.ReadTopLevel(fp, "moov", maxMoovSize)
+	moov, err := isobmff.ReadTopLevel(fp, "moov", isobmff.MaxMoovSize)
 	if err != nil {
 		return Format{}, err
 	}
@@ -152,11 +148,9 @@ func FromMetadata(path string) (Format, error) {
 	return Format{}, nil
 }
 
-// isVideoTrak は hdlr の handler_type が vide かを見る。
-// hdlr は FullBox（4バイト）＋ pre_defined（4バイト）の後に handler_type が来る。
+// isVideoTrak は映像トラック（handler_type が vide）かを見る。
 func isVideoTrak(trak []byte) bool {
-	hdlr := isobmff.Descend(trak, "mdia", "hdlr")
-	return len(hdlr) >= 12 && string(hdlr[8:12]) == "vide"
+	return isobmff.HandlerType(trak) == "vide"
 }
 
 // fromSampleEntry は Spherical Video V2 の st3d / sv3d を読む。

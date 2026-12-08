@@ -189,3 +189,22 @@ func TestBindingsRequireOpenedFile(t *testing.T) {
 		t.Errorf("DetectVRFormat(name only) = %+v, want %+v", got, want)
 	}
 }
+
+func TestVideoFrameRate(t *testing.T) {
+	sample, err := filepath.Abs(filepath.Join("internal", "mp4cut", "testdata", "sample.mp4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := NewLocalFiles(1234, "tok")
+	a := NewApi("", files, NewSettingsStore(nil), "", NewAnimStore())
+
+	if got := a.VideoFrameRate(sample); got != 0 {
+		t.Errorf("before open = %v, want 0", got)
+	}
+	if _, err := a.OpenLocalFile(sample); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.VideoFrameRate(sample); got != 30 {
+		t.Errorf("= %v, want 30", got)
+	}
+}

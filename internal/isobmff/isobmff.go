@@ -12,6 +12,10 @@ import (
 	"io"
 )
 
+// MaxMoovSize は読み込む moov の上限。moov はサンプルテーブルなので数時間の
+// 動画でも数十MB程度に収まる。壊れたサイズ値で巨大な確保をしないための保険。
+const MaxMoovSize = 512 << 20
+
 // ErrNotFound は探した box が最上位に無かったことを表す。
 var ErrNotFound = errors.New("isobmff: box not found")
 
@@ -163,4 +167,14 @@ func Descend(data []byte, types ...string) []byte {
 		}
 	}
 	return data
+}
+
+// HandlerType は trak の本体から mdia/hdlr の handler_type（"vide" / "soun" / "pict" など）を返す。
+// hdlr は FullBox（4バイト）＋ pre_defined（4バイト）の後に handler_type が来る。
+func HandlerType(trak []byte) string {
+	hdlr := Descend(trak, "mdia", "hdlr")
+	if len(hdlr) < 12 {
+		return ""
+	}
+	return string(hdlr[8:12])
 }
