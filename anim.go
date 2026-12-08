@@ -103,7 +103,11 @@ func (s *AnimStore) ServeFrame(w http.ResponseWriter, r *http.Request) {
 // 再生に必要な情報を返す。アニメーションでなければ Animated=false を返す
 // （前に開いていたアニメーションは解放する）。アニメーション AVIF は展開せず
 // AsVideo=true を返す（WebView の video 要素がそのまま再生できるため）。
+// ユーザーが開いていない path はエラーにする。
 func (a *API) OpenAnimation(path string) (AnimInfo, error) {
+	if err := a.checkAllowed(path); err != nil {
+		return AnimInfo{}, err
+	}
 	return a.anims.open(path)
 }
 

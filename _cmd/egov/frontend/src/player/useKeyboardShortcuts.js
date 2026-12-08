@@ -1,11 +1,14 @@
 import { useEffect } from 'react'
+import { stepPlaybackRate } from './utils'
 
 // ウィンドウ全体のキー操作。
 //   Ctrl+Shift+D … 診断オーバーレイの開閉（Escape で閉じる）
 //   ← / →       … 再生中はシーク（設定 arrowSeekSecs）、一時停止中はコマ送り/戻し
+//   [ / ]       … 再生速度を一段遅く / 速く（PLAYBACK_RATES）
+//   \           … 再生速度を等速に戻す
 //
-// どちらもマウント時に一度だけ登録する。最新の値は ref から読み、渡された関数
-// （doZoneSeek・setDiagOpen）は初回のものを持ち続ける。依存配列に足すと
+// どれもマウント時に一度だけ登録する。最新の値は ref から読み、渡された関数
+// （doZoneSeek・setDiagOpen・onPlaybackRateChange）は初回のものを持ち続ける。依存配列に足すと
 // リスナーの付け外しのたびにコマ送りのラッチ（frameSeeking）が失われる。
 //
 // ←/→ を自分で使う部品にフォーカスがあるときは譲る（ownsArrowKeys）。
@@ -18,7 +21,17 @@ const ownsArrowKeys = (el) => {
   return el.matches('input, select, textarea, [contenteditable="true"], [role="slider"]')
 }
 
-export default function useKeyboardShortcuts({ videoRef, videoElRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen }) {
+// 再生速度のキー（e.key で見る。値は一段の向き、または等速に戻す 'reset'）
+const RATE_KEYS = { '[': -1, ']': 1, '\\': 'reset' }
+
+// 文字を打つ部品（入力欄など）とダイアログの中では、文字キーのショートカットを使わない
+const ownsTextKeys = (el) => {
+  if (!el?.closest || el === document.body) return false
+  if (el.closest('[role="dialog"]')) return true
+  return el.matches('input, select, textarea, [contenteditable="true"]')
+}
+
+export default function useKeyboardShortcuts({ videoRef, videoElRef, fileFpsRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen, onPlaybackRateChange }) {
   // 診断オーバーレイの開閉。Three.js の初期化が失敗していても使えるよう、
   // video 要素に依存しない独立した effect にしている。
   useEffect(() => {
@@ -29,6 +42,23 @@ export default function useKeyboardShortcuts({ videoRef, videoElRef, detectedFps
       } else if (e.key === 'Escape') {
         setDiagOpen(false)
       }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  // 再生速度。今の速度は video 要素の defaultPlaybackRate から読む（Player が常に揃えている）
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return
+      const action = RATE_KEYS[e.key]
+      if (action === undefined) return
+      if (ownsTextKeys(e.target)) return
+      e.preventDefault()
+      if (e.repeat) return
+      const current = videoElRef.current?.defaultPlaybackRate ?? 1
+      const next = action === 'reset' ? 1 : stepPlaybackRate(current, action)
+      if (next !== current) onPlaybackRateChange(next)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -63,7 +93,10 @@ export default function useKeyboardShortcuts({ videoRef, videoElRef, detectedFps
         if (frameSeeking) return
         // メタデータ未取得だと duration が NaN。代入しても seeked は来ない
         if (!Number.isFinite(video.duration)) return
-        const fps = detectedFpsRef.current > 1 ? detectedFpsRef.current : 30
+        // ファイルから読んだ値（MP4 / MOV）を優先する。再生前から使え、1コマ間隔の実測より揺れない。
+        // 読めない形式は再生中の実測値、それも無ければ 30fps とみなす
+        const fps = fileFpsRef.current > 1 ? fileFpsRef.current
+          : detectedFpsRef.current > 1 ? detectedFpsRef.current : 30
         const step = 1 / fps
         const target = Math.max(0, Math.min(video.duration, video.currentTime + (forward ? step : -step)))
         // 先頭/終端でクランプされると currentTime が変化せず seeked が飛ばない。

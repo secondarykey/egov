@@ -20,6 +20,18 @@ export const rad2deg = (r) => (r * 180) / Math.PI
 
 export const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 
+// 再生速度の選択肢（操作バーの一覧と [ / ] キーで共用）
+export const PLAYBACK_RATES = [0.5, 1, 1.5, 2]
+
+// rate から dir（+1 で速く / -1 で遅く）へ一段動かした速度。端では止まる。
+// 一覧に無い速度からは、その向きで最も近い選択肢へ寄せる
+export const stepPlaybackRate = (rate, dir) => {
+  const i = PLAYBACK_RATES.indexOf(rate)
+  if (i >= 0) return PLAYBACK_RATES[clamp(i + dir, 0, PLAYBACK_RATES.length - 1)]
+  const next = dir > 0 ? PLAYBACK_RATES.find(r => r > rate) : [...PLAYBACK_RATES].reverse().find(r => r < rate)
+  return next ?? rate
+}
+
 // el の中にあるフォーカスを外す。操作バーのスライダー（シークバー・音量）は
 // 触り終えたらフォーカスを残さない。操作バーは透明にして隠すだけなのでフォーカスが残り、
 // ←/→ を MUI Slider が先に受けてしまう（useKeyboardShortcuts の ownsArrowKeys 参照）。

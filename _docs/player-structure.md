@@ -11,9 +11,10 @@
 | `useThreeScene` | Three.js のシーン・`<video>`・描画ループ。ref をまとめて返す |
 | `useDropWatchdog` | ドロップ表示（`DropHint`）の出し入れ。`dragover` が途切れたら消すウォッチドッグ |
 | `usePointerSeek` | 映像の上の左ボタン（クリックで再生/停止、ダブルクリックで前後シーク、長押しでゾーンシーク）。非アクティブ時のクリックを弾くフォーカス判定 |
-| `useKeyboardShortcuts` | 矢印キー（再生中はシーク、一時停止中はコマ送り）と Ctrl+Shift+D（診断オーバーレイ） |
+| `useKeyboardShortcuts` | 矢印キー（再生中はシーク、一時停止中はコマ送り）、`[` / `]` / `\`（再生速度を一段遅く・速く・等速に）、Ctrl+Shift+D（診断オーバーレイ） |
 | `useVrView` | VR 視点の ref・保存・リセット・オーバーレイ・VR モードのマウス操作。設定からの読み込み（`loadSavedVrView`）と素材形式の推定結果の反映（`applySourceFormat`） |
-| `useMediaLoader` | メディアを開く（`openMedia`・`loadFilePath`・`handleOpenFile`）、デコードエラーからの復旧（`reloadMedia`）、`safePlay`。メディアの種類・ファイル名・切り出し可否 |
+| `useAudioOutput` | 音声の出力先の切り替え（Windows のみ）。本物の video 要素（`videoElRef`）の `setSinkId`、起動時の復元、機器の抜き差しへの追従 |
+| `useMediaLoader` | メディアを開く（`openMedia`・`loadFilePath`・`handleOpenFile`）、デコードエラーからの復旧（`reloadMedia`）、`safePlay`。メディアの種類・ファイル名・切り出し可否・ファイルから読んだフレームレート |
 
 Player に残っているもの: カメラの切り替え（モード・回転）、設定の読み込みと `open-file` の受け取り、
 UI の表示/非表示、再生系のボタン（音量・ループ・再生速度・全画面など）、切り出し・スナップショット・サムネイル一覧、
@@ -35,13 +36,20 @@ UI の表示/非表示、再生系のボタン（音量・ループ・再生速�
   （`useMediaLoader` が描画ごとに入れる）
 - **素材形式の推定**は、呼び出しと応答の新旧判定（`loadSeqRef`）を `useMediaLoader` が、
   結果の反映を `useVrView.applySourceFormat` が持つ
+- **ファイルから読んだフレームレート**は、`useMediaLoader` が `fileFpsRef`（コマ送りが読む）と
+  `fileFps`（情報パネルが表示する）の両方に入れる。`useKeyboardShortcuts` の方が先に呼ばれるので、
+  `fileFpsRef` は Player が持って両方へ渡す
 - **ループと再生速度**は、開いているメディア（`videoRef`）と本物の video 要素（`videoElRef`）の両方に
   持たせる。次に開く AnimPlayer は video 要素の `loop` / `defaultPlaybackRate` から初期値を取る。
   速度は `playbackRate` だけでなく `defaultPlaybackRate` にも入れる（`load()` や `src` の差し替えで
   `playbackRate` は `defaultPlaybackRate` へ戻るため、入れないとファイルを替えたときに等速に戻る）。
-  速度は起動中だけ持ち、設定へは書かない
+  速度は起動中だけ持ち、設定へは書かない。
+  `[` / `]` のキーは今の速度を `videoElRef.current.defaultPlaybackRate` から読む（一度だけ登録する
+  リスナーなので state の `playbackRate` は読まない）。速度の選択肢は `utils.PLAYBACK_RATES` を一覧と共用する。
+  キーで変えたときは隠れている操作バーを一時的に出し、速度の表示を見せる
 - `handlePlayPause` は `usePointerSeek` の呼び出しより後で定義しているので、`onPlayPause` には
-  `() => handlePlayPause()` と包んで渡している（`const` の TDZ を避けるため）
+  `() => handlePlayPause()` と包んで渡している（`const` の TDZ を避けるため）。
+  `useKeyboardShortcuts` の `onPlaybackRateChange` も同じく `handlePlaybackRateChange` を包んで渡している
 
 ## 一度だけ登録するリスナーは ref を読む（崩さないこと）
 
@@ -89,7 +97,8 @@ VR 視点の ref（`vrYawRef` など）は設定値の ref とは別に `useVrVi
 - VR 視点オーバーレイ: スライダーの即時反映、「既定として保存」、Reset Camera で保存値（＋推定した素材形式）へ戻る
 - 小窓ズーム（normal / free）: 表示・移動・リサイズ・小窓上の右ドラッグとホイール
 - 範囲ループと無劣化切り出し、スナップショット、サムネイル一覧
-- 再生速度: 一覧から選んだ速度が動画・アニメーション画像の両方に効く。別のファイルを開いても残る。2倍速でも音程が変わらない
+- 音声の出力先（Windows）: 音量の横のボタン（出力のアイコン）の一覧で切り替わる。再起動しても戻る。抜くと既定へ、挿し直すと戻る。Mac / Linux ではボタンが出ない
+- 再生速度: 一覧から選んだ速度が動画・アニメーション画像の両方に効く。`[` / `]` で一段ずつ、`\` で等速に戻る（操作バーが一時的に出る）。別のファイルを開いても残る。2倍速でも音程が変わらない
 - 設定ダイアログ: 保存後に操作系の設定（クリック判定時間・シーク秒数・UI を隠すまでの時間）と VR のドラッグ感度・ホイール速度が即反映される
 - デコードエラーからの自動復旧と、エラー表示の「再読み込み」ボタン
 - ウィンドウの縁でのリサイズ（映像の上でもクリック扱いにならない）

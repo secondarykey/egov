@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 )
 
-//go:embed internal/locales/*
+//go:embed locales/*
 var embeddedLocales embed.FS
 
 // DistributeLocales copies embedded locale files to $HOME/.egov/locales/core/.
@@ -22,7 +22,7 @@ func DistributeLocales() error {
 		return err
 	}
 
-	entries, err := fs.ReadDir(embeddedLocales, "internal/locales")
+	entries, err := fs.ReadDir(embeddedLocales, "locales")
 	if err != nil {
 		return err
 	}
@@ -32,7 +32,7 @@ func DistributeLocales() error {
 			continue
 		}
 		name := entry.Name()
-		data, err := embeddedLocales.ReadFile("internal/locales/" + name)
+		data, err := embeddedLocales.ReadFile("locales/" + name)
 		if err != nil {
 			return err
 		}

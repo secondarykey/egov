@@ -2,10 +2,11 @@ package animimage
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"io"
 	"os"
+
+	"egov/internal/isobmff"
 )
 
 // IsAVIFSequence は path がアニメーション AVIF（AVIF 画像シーケンス）かを判定する。
@@ -27,16 +28,12 @@ func IsAVIFSequence(path string) bool {
 }
 
 func isAVIFSequence(r io.Reader) bool {
-	var hdr [8]byte
-	if _, err := io.ReadFull(r, hdr[:]); err != nil {
-		return false
-	}
-	size := binary.BigEndian.Uint32(hdr[0:4])
+	h, err := isobmff.ReadHeader(r)
 	// ftyp は major(4) + minor(4) + compatible(4*n)。巨大な値は壊れたファイルとみなす
-	if string(hdr[4:8]) != "ftyp" || size < 16 || size > 1024 {
+	if err != nil || h.Type != "ftyp" || h.HeaderLen != 8 || h.Size < 16 || h.Size > 1024 {
 		return false
 	}
-	body := make([]byte, size-8)
+	body := make([]byte, h.Size-8)
 	if _, err := io.ReadFull(r, body); err != nil {
 		return false
 	}
@@ -74,8 +71,11 @@ func OpenAVIFForVideo(path string) (*AVIFVideo, error) {
 	if err != nil {
 		return nil, err
 	}
-	off, err := topLevelBoxType(f, "meta")
-	if err != nil {
+	off := int64(-1)
+	switch h, err := isobmff.FindTopLevel(f, "meta"); {
+	case err == nil:
+		off = h.TypeOffset()
+	case !errors.Is(err, isobmff.ErrNotFound):
 		f.Close()
 		return nil, err
 	}
@@ -114,38 +114,3 @@ func (a *AVIFVideo) Close() error { return a.f.Close() }
 
 // Stat は http.ServeContent に渡す更新時刻を取るために使う。
 func (a *AVIFVideo) Stat() (os.FileInfo, error) { return a.f.Stat() }
-
-// topLevelBoxType はトップレベルの box を順に辿り、typ の box type（4文字）の
-// ファイル内位置を返す。見つからなければ -1。mdat などの中身は読まない。
-func topLevelBoxType(r io.ReadSeeker, typ string) (int64, error) {
-	var off int64
-	var hdr [16]byte
-	for {
-		if _, err := r.Seek(off, io.SeekStart); err != nil {
-			return -1, err
-		}
-		if _, err := io.ReadFull(r, hdr[:8]); err != nil {
-			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-				return -1, nil
-			}
-			return -1, err
-		}
-		if string(hdr[4:8]) == typ {
-			return off + 4, nil
-		}
-		size := int64(binary.BigEndian.Uint32(hdr[0:4]))
-		switch size {
-		case 0: // ファイル末尾まで
-			return -1, nil
-		case 1: // 64bit の largesize
-			if _, err := io.ReadFull(r, hdr[8:16]); err != nil {
-				return -1, err
-			}
-			size = int64(binary.BigEndian.Uint64(hdr[8:16]))
-		}
-		if size < 8 {
-			return -1, errors.New("animimage: broken box size")
-		}
-		off += size
-	}
-}
