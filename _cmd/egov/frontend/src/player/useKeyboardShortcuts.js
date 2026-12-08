@@ -9,6 +9,16 @@ import { describeElement } from './utils'
 // （doZoneSeek・setDiagOpen）は初回のものを持ち続ける。依存配列に足すと
 // リスナーの付け外しのたびにコマ送りのラッチ（frameSeeking）が失われる。
 //
+// ←/→ を自分で使う部品にフォーカスがあるときは譲る（ownsArrowKeys）。
+// 譲らないと、設定ダイアログや VR 視点のスライダーを動かすたびに裏で動画までシークする。
+// シークバー（data-arrow-seek）はキーではシークしない作りなので、譲らずにこちらで扱う。
+const ownsArrowKeys = (el) => {
+  if (!el?.closest || el === document.body) return false
+  if (el.closest('[data-arrow-seek]')) return false
+  if (el.closest('[role="dialog"]')) return true
+  return el.matches('input, select, textarea, [contenteditable="true"], [role="slider"]')
+}
+
 // 返り値の lastArrowKeyRef は、最後の ←/→ がどう扱われたかの記録（診断オーバーレイが読む）。
 // 「左右キーが効かなくなる」ときに、キーが届いていないのか、届いて無視したのか、
 // シークしたのに位置が進まないのかを見分けるために常に取っておく。
@@ -64,6 +74,7 @@ export default function useKeyboardShortcuts({ videoRef, videoElRef, detectedFps
 
     const onKeyDown = (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      if (ownsArrowKeys(e.target)) { note('譲った（フォーカス中の部品が使う）'); return }
       const media = videoRef.current
       if (!media?.src) { note('無視（src なし）'); return }
       e.preventDefault()

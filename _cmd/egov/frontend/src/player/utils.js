@@ -20,6 +20,14 @@ export const rad2deg = (r) => (r * 180) / Math.PI
 
 export const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 
+// el の中にあるフォーカスを外す。操作バーのスライダー（シークバー・音量）は
+// 触り終えたらフォーカスを残さない。操作バーは透明にして隠すだけなのでフォーカスが残り、
+// ←/→ を MUI Slider が先に受けてしまう（useKeyboardShortcuts の ownsArrowKeys 参照）。
+export const blurFocusWithin = (el) => {
+  const active = document.activeElement
+  if (el && active && active !== document.body && el.contains(active)) active.blur()
+}
+
 // 診断表示用に要素を短く書き表す（例: BUTTON[aria-label="Play"]、DIV{range-marker}）。
 // MUI のクラス名は生成名で読めないので使わず、data-diag・role・ラベルで見分ける。
 export const describeElement = (el) => {

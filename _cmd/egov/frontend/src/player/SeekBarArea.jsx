@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Box, Slider, Typography } from '@mui/material'
-import { VR_START, fmt } from './utils'
+import { VR_START, blurFocusWithin, fmt } from './utils'
 
 // シークバー＋サムネイルプレビュー＋範囲ループ。
 // ホバー中のサムネイル更新（mousemove 毎）と再生位置の追従という
@@ -185,6 +185,7 @@ const SeekBarArea = memo(function SeekBarArea({
   return (
     <Box
       ref={seekBarRef}
+      data-arrow-seek
       sx={{ position: 'relative', flex: 1, height: 28, display: 'flex', alignItems: 'center' }}
       onMouseMove={handleSeekBarMouseMove}
       onMouseLeave={handleSeekBarMouseLeave}
@@ -284,8 +285,7 @@ const SeekBarArea = memo(function SeekBarArea({
           // シークバーの値（UI を隠している間は更新を止めていて古い）+0.1 秒へ
           // 動画を戻し、そこから useKeyboardShortcuts が +N 秒するため、
           // 押しても同じ地点にしか着地しなくなる。
-          const focused = seekBarRef.current?.contains(document.activeElement)
-          if (focused) document.activeElement.blur()
+          blurFocusWithin(seekBarRef.current)
           // ←/→ は useKeyboardShortcuts の担当。Tab などでフォーカスが来ていても
           // キー操作ではシークしない
           if (e?.type === 'keydown') {
