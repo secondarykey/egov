@@ -9,7 +9,7 @@ import FullscreenIcon     from '@mui/icons-material/Fullscreen'
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit'
 import RepeatIcon         from '@mui/icons-material/Repeat'
 import LinearScaleIcon    from '@mui/icons-material/LinearScale'
-import HeadphonesIcon     from '@mui/icons-material/Headphones'
+import OutputIcon         from '@mui/icons-material/Output'
 import { useTranslation } from 'react-i18next'
 import SeekBarArea from './SeekBarArea'
 import VideoInfoPanel from './VideoInfoPanel'
@@ -165,7 +165,7 @@ function AudioOutputButton({ outputs, activeId, onOpen, onSelect, activeColor })
             width: 28, height: 28, mr: '20px !important',
           }}
         >
-          <HeadphonesIcon fontSize="small" />
+          <OutputIcon fontSize="small" />
         </IconButton>
       </Tooltip>
       <Menu open={open} anchorEl={anchorEl} onClose={() => setAnchorEl(null)} {...menuProps}>
