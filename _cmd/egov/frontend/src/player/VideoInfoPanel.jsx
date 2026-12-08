@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Box, IconButton, Popover, Tooltip, Typography } from '@mui/material'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import { useTranslation } from 'react-i18next'
-import { VideoFrameRate } from '../../bindings/egov/api'
 import { barStyle } from './utils'
 
 // 時:分:秒。1時間未満でも尺の桁が揃うよう 0:00:00 形式で出す。
@@ -42,7 +41,7 @@ const fmtFps = (fps) => {
 
 // フレームレートは video 要素からは読めないので requestVideoFrameCallback の
 // mediaTime / presentedFrames の差分から実測する。再生中しか進まないため、
-// 一時停止のまま開いた場合は 0 のまま（そのときは useFileFps の値を出す）。
+// 一時停止のまま開いた場合は 0 のまま（そのときはファイルから読んだ fileFps を出す）。
 // 計測値はファイルごと。ファイルが変わったら前の値を捨てる。
 function useMeasuredFps(video, active, filePath) {
   const [fps, setFps] = useState(0)
@@ -82,26 +81,9 @@ function useMeasuredFps(video, active, filePath) {
   return fps
 }
 
-// ファイル（MP4 / MOV）から読んだ平均フレームレート。ほかの形式では 0。
-// パネルを開いたときに一度だけ読み、同じファイルの間は使い回す。
-function useFileFps(filePath, active) {
-  const [read, setRead] = useState({ path: '', fps: 0 })
-
-  useEffect(() => {
-    if (!active || !filePath || read.path === filePath) return
-    let cancelled = false
-    VideoFrameRate(filePath).then(
-      (fps) => { if (!cancelled) setRead({ path: filePath, fps: fps || 0 }) },
-      (err) => console.warn('VideoFrameRate failed:', err),
-    )
-    return () => { cancelled = true }
-  }, [filePath, active, read.path])
-
-  return read.path === filePath ? read.fps : 0
-}
-
 // 動画情報のポップオーバー（下部バーのインフォメーションボタン）。
-export default function VideoInfoPanel({ video, duration, fileName, filePath }) {
+// fileFps はファイル（MP4 / MOV）から読んだ平均フレームレート（useMediaLoader）。読めなければ 0。
+export default function VideoInfoPanel({ video, duration, fileName, filePath, fileFps }) {
   const { t } = useTranslation()
   const [anchorEl, setAnchorEl] = useState(null)
   const open = Boolean(anchorEl) && !!fileName
@@ -114,7 +96,6 @@ export default function VideoInfoPanel({ video, duration, fileName, filePath }) 
   // フレーム数は分かっているので、実測ではなく「フレーム数 ÷ 長さ」の平均を出す。
   const frameCount = video?.frameCount ?? 0
   // 再生中に測れた値を優先し、測れないとき（一時停止中・等速以外）はファイルの値を出す
-  const fileFps = useFileFps(frameCount ? '' : filePath, open)
   const fps = measuredFps || fileFps
   const fpsRows = frameCount && duration > 0
     ? [[t('info.frameCount'), frameCount.toLocaleString()],

@@ -13,7 +13,7 @@
 | `usePointerSeek` | 映像の上の左ボタン（クリックで再生/停止、ダブルクリックで前後シーク、長押しでゾーンシーク）。非アクティブ時のクリックを弾くフォーカス判定 |
 | `useKeyboardShortcuts` | 矢印キー（再生中はシーク、一時停止中はコマ送り）と Ctrl+Shift+D（診断オーバーレイ） |
 | `useVrView` | VR 視点の ref・保存・リセット・オーバーレイ・VR モードのマウス操作。設定からの読み込み（`loadSavedVrView`）と素材形式の推定結果の反映（`applySourceFormat`） |
-| `useMediaLoader` | メディアを開く（`openMedia`・`loadFilePath`・`handleOpenFile`）、デコードエラーからの復旧（`reloadMedia`）、`safePlay`。メディアの種類・ファイル名・切り出し可否 |
+| `useMediaLoader` | メディアを開く（`openMedia`・`loadFilePath`・`handleOpenFile`）、デコードエラーからの復旧（`reloadMedia`）、`safePlay`。メディアの種類・ファイル名・切り出し可否・ファイルから読んだフレームレート |
 
 Player に残っているもの: カメラの切り替え（モード・回転）、設定の読み込みと `open-file` の受け取り、
 UI の表示/非表示、再生系のボタン（音量・ループ・再生速度・全画面など）、切り出し・スナップショット・サムネイル一覧、
@@ -35,6 +35,9 @@ UI の表示/非表示、再生系のボタン（音量・ループ・再生速�
   （`useMediaLoader` が描画ごとに入れる）
 - **素材形式の推定**は、呼び出しと応答の新旧判定（`loadSeqRef`）を `useMediaLoader` が、
   結果の反映を `useVrView.applySourceFormat` が持つ
+- **ファイルから読んだフレームレート**は、`useMediaLoader` が `fileFpsRef`（コマ送りが読む）と
+  `fileFps`（情報パネルが表示する）の両方に入れる。`useKeyboardShortcuts` の方が先に呼ばれるので、
+  `fileFpsRef` は Player が持って両方へ渡す
 - **ループと再生速度**は、開いているメディア（`videoRef`）と本物の video 要素（`videoElRef`）の両方に
   持たせる。次に開く AnimPlayer は video 要素の `loop` / `defaultPlaybackRate` から初期値を取る。
   速度は `playbackRate` だけでなく `defaultPlaybackRate` にも入れる（`load()` や `src` の差し替えで

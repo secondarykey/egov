@@ -18,7 +18,7 @@ const ownsArrowKeys = (el) => {
   return el.matches('input, select, textarea, [contenteditable="true"], [role="slider"]')
 }
 
-export default function useKeyboardShortcuts({ videoRef, videoElRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen }) {
+export default function useKeyboardShortcuts({ videoRef, videoElRef, fileFpsRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen }) {
   // 診断オーバーレイの開閉。Three.js の初期化が失敗していても使えるよう、
   // video 要素に依存しない独立した effect にしている。
   useEffect(() => {
@@ -63,7 +63,10 @@ export default function useKeyboardShortcuts({ videoRef, videoElRef, detectedFps
         if (frameSeeking) return
         // メタデータ未取得だと duration が NaN。代入しても seeked は来ない
         if (!Number.isFinite(video.duration)) return
-        const fps = detectedFpsRef.current > 1 ? detectedFpsRef.current : 30
+        // ファイルから読んだ値（MP4 / MOV）を優先する。再生前から使え、1コマ間隔の実測より揺れない。
+        // 読めない形式は再生中の実測値、それも無ければ 30fps とみなす
+        const fps = fileFpsRef.current > 1 ? fileFpsRef.current
+          : detectedFpsRef.current > 1 ? detectedFpsRef.current : 30
         const step = 1 / fps
         const target = Math.max(0, Math.min(video.duration, video.currentTime + (forward ? step : -step)))
         // 先頭/終端でクランプされると currentTime が変化せず seeked が飛ばない。

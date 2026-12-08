@@ -118,7 +118,10 @@ export default function Player() {
   })
   const { doZoneSeek } = pointerSeek
 
-  useKeyboardShortcuts({ videoRef, videoElRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen })
+  // ファイルから読んだフレームレート（useMediaLoader が書き、コマ送りが読む）。
+  // コマ送りのフックが先に呼ばれるので Player で持って両方へ渡す
+  const fileFpsRef = useRef(0)
+  useKeyboardShortcuts({ videoRef, videoElRef, fileFpsRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen })
 
   // VR の視点・保存・リセット・オーバーレイ・マウス操作
   const vr = useVrView({ mode, mountRef, vrUniformsRef, syncVrSizeRef, requestRenderRef, vrInputRef })
@@ -175,6 +178,7 @@ export default function Player() {
   // メディアを開いたときにプレイヤー側で片付けるもの（useMediaLoader から呼ばれる）。
   // 一度だけ登録するリスナー経由で初回の関数のまま呼ばれるので、ref と setter だけを使う
   const handleMediaChange = ({ kind, url }) => {
+    detectedFpsRef.current = 0   // 実測値は前のファイルのもの
     thumbHoverRef.current = thumbEnabledRef.current && kind === 'video'
     thumbCacheRef.current = null
     resetRangeLoop()
@@ -194,13 +198,13 @@ export default function Player() {
 
   // メディア（動画・静止画・アニメーション画像）を開く・読み込み直す
   const {
-    fileName, canExtract, isImage, isAnim,
+    fileName, canExtract, isImage, isAnim, fileFps,
     filePathRef, mediaKindRef, lastPlayErrorRef,
     loadFilePath, handleOpenFile, reloadMedia, safePlay,
   } = useMediaLoader({
     videoRef, videoElRef, showImageRef, showVideoRef, showCanvasRef, refreshCanvasRef,
     setPaused, setDuration, setVideoEl, setVideoError, setNotice,
-    reloadMediaRef, applySourceFormat: vr.applySourceFormat, onMediaChange: handleMediaChange,
+    reloadMediaRef, applySourceFormat: vr.applySourceFormat, onMediaChange: handleMediaChange, fileFpsRef,
   })
 
   // 操作系設定を ref に反映する。起動時と設定ダイアログ保存時の両方から呼ばれる。
@@ -658,6 +662,7 @@ export default function Player() {
         onVolumeCommitted={handleVolumeCommitted}
         fileName={fileName}
         filePath={filePathRef.current}
+        fileFps={fileFps}
         fullscreen={fullscreen}
         onFullscreenToggle={handleFullscreenToggle}
         loop={loop}

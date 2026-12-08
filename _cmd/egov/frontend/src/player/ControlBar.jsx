@@ -21,7 +21,7 @@ const PLAYBACK_RATES = [0.5, 1, 1.5, 2]
 export default function ControlBar({
   showUI, image, silent, video, duration, paused, onPlayPause,
   muted, onMuteToggle, volume, onVolumeChange, onVolumeCommitted,
-  fileName, filePath, fullscreen, onFullscreenToggle,
+  fileName, filePath, fileFps, fullscreen, onFullscreenToggle,
   loop, onLoopToggle, playbackRate, onPlaybackRateChange, rangeLoop, onRangeLoopToggle, activeColor,
   thumbVideoRef, thumbCanvasRef, thumbEnabledRef, modeRef, vrStartRef,
   rangeRef,
@@ -100,7 +100,7 @@ export default function ControlBar({
           {fileName}
         </Typography>
         {!image && (<>
-        <VideoInfoPanel video={video} duration={duration} fileName={fileName} filePath={filePath} />
+        <VideoInfoPanel video={video} duration={duration} fileName={fileName} filePath={filePath} fileFps={fileFps} />
         <PlaybackRateButton rate={playbackRate} onChange={onPlaybackRateChange} activeColor={activeColor} />
         <Tooltip title={loop ? t('controls.loopOn') : t('controls.loopOff')} placement="top">
           <IconButton onClick={onLoopToggle} sx={{ color: loop ? activeColor : 'rgba(255,255,255,0.3)', width: 28, height: 28 }}>
