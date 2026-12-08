@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Box, CircularProgress, IconButton, Typography } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import { fmt } from './utils'
@@ -13,7 +13,11 @@ const AREA_H = 0.88
 // グリッドはウィンドウと動画のアスペクト比に合わせて拡縮し、取り込み解像度も
 // 実際の表示セルサイズ（×devicePixelRatio）に合わせる。
 // クリックでその時刻へシークして閉じる。
-export default function ThumbnailGrid({ src, duration, rotation = 0, gridSize = 4, aspect = 16 / 9, activeColor, initialThumbs, onSeek, onClose, onComplete }) {
+//
+// 時刻は取り込みに使う隠しビデオ自身の duration から決める。親の duration は
+// 別の動画を開いた直後だと前の動画の値のままなので使わない。
+// 動画・分割数・回転が変わったら親が key を変えて作り直す（state を持ち越さない）。
+export default function ThumbnailGrid({ src, rotation = 0, gridSize = 4, aspect = 16 / 9, activeColor, initialThumbs, onSeek, onClose, onComplete }) {
   const cols  = Math.max(2, Math.min(9, gridSize))
   const count = cols * cols
   // 表示上のグリッド幅（px）とセル寸法。取り込み解像度の決定にも使う。
@@ -22,16 +26,12 @@ export default function ThumbnailGrid({ src, duration, rotation = 0, gridSize = 
   const cached = !!initialThumbs && initialThumbs.length === count && initialThumbs.every(Boolean)
   const [thumbs, setThumbs] = useState(() => cached ? initialThumbs : new Array(count).fill(null))
   const [ready, setReady]   = useState(() => cached ? count : 0)
-
-  // 取り込み対象の時刻（0秒と末尾を除いた等間隔）
-  const timesRef = useRef([])
-  if (timesRef.current.length === 0 && duration > 0) {
-    timesRef.current = Array.from({ length: count }, (_, i) => (duration * (i + 1)) / (count + 1))
-  }
+  // 取り込み対象の時刻（0秒と末尾を除いた等間隔）。隠しビデオのメタデータ取得後に決まる
+  const [times, setTimes]   = useState(() => cached ? initialThumbs.map(t => t.time) : [])
 
   useEffect(() => {
-    if (!src || !duration || cached) return
-    const times = timesRef.current
+    if (!src || cached) return
+    let times = []
     let cancelled = false
     let idx = 0
     const results = new Array(count).fill(null)
@@ -91,7 +91,13 @@ export default function ThumbnailGrid({ src, duration, rotation = 0, gridSize = 
       seekNext()
     }
 
-    const onLoaded = () => seekNext()
+    const onLoaded = () => {
+      const d = v.duration
+      if (!Number.isFinite(d) || d <= 0) return
+      times = Array.from({ length: count }, (_, i) => (d * (i + 1)) / (count + 1))
+      setTimes(times)
+      seekNext()
+    }
 
     v.addEventListener('loadeddata', onLoaded)
     v.addEventListener('seeked', onSeeked)
@@ -103,7 +109,7 @@ export default function ThumbnailGrid({ src, duration, rotation = 0, gridSize = 
       v.removeAttribute('src')
       v.load()
     }
-  }, [src, duration, rotation, count, gridW, aspect])
+  }, [src, rotation, count, gridW, aspect])
 
   return (
     <Box
@@ -179,7 +185,7 @@ export default function ThumbnailGrid({ src, duration, rotation = 0, gridSize = 
               fontSize: '0.7rem', fontFamily: 'monospace', lineHeight: 1.4,
               pointerEvents: 'none',
             }}>
-              {fmt(thumb ? thumb.time : timesRef.current[i] ?? 0)}
+              {thumb ? fmt(thumb.time) : times[i] !== undefined ? fmt(times[i]) : ''}
             </Typography>
           </Box>
         ))}
