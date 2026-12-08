@@ -101,6 +101,14 @@ export default function useKeyboardShortcuts({ videoRef, videoElRef, detectedFps
           return
         }
         note(`シーク ${fmtT(from)} → ${fmtT(media.currentTime)}（押す前の seeking=${wasSeeking}）`)
+        // 狙った位置に着地したか、着地後に手前へ戻されていないかを残す。
+        // 押すたびに記録は作り直すので、前の押下の seeked は古い記録にだけ書き込む。
+        const rec = lastArrowKeyRef.current
+        const onLanded = () => {
+          rec.landed = `${fmtT(media.currentTime)}（${Date.now() - rec.at}ms）`
+          setTimeout(() => { rec.after1s = fmtT(media.currentTime) }, 1000)
+        }
+        media.addEventListener('seeked', onLanded, { once: true })
       }
     }
     window.addEventListener('keydown', onKeyDownCapture, true)

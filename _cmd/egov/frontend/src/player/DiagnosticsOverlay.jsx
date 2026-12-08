@@ -17,6 +17,7 @@ import { describeElement } from './utils'
 //   ウィンドウにフォーカスが無い → キーがページに届いていない
 //   最後の ←/→ が「届かず」      → 範囲ループの印など途中の要素が取った
 //   シークしたのに位置が戻る/進まない、seeking=true のまま → 範囲ループかデコーダの停止
+//   着地が狙いより手前、または着地1秒後に手前へ戻る → シークの着地点の問題（素材側の可能性）
 
 const NETWORK_STATE = ['EMPTY', 'IDLE', 'LOADING', 'NO_SOURCE']
 const READY_STATE   = ['HAVE_NOTHING', 'HAVE_METADATA', 'HAVE_CURRENT_DATA', 'HAVE_FUTURE_DATA', 'HAVE_ENOUGH_DATA']
@@ -103,7 +104,8 @@ async function micPermissionState() {
 function arrowKeyText(k) {
   if (!k) return '(まだ押されていない)'
   const ago = ((Date.now() - k.at) / 1000).toFixed(1)
-  return `${k.key}${k.repeat ? '(repeat)' : ''} ${ago}秒前 target=${k.target} 結果=${k.result}`
+  const landed = k.landed ? ` 着地=${k.landed} 着地1秒後=${k.after1s ?? '…'}` : ''
+  return `${k.key}${k.repeat ? '(repeat)' : ''} ${ago}秒前 target=${k.target} 結果=${k.result}${landed}`
 }
 
 // クリップボードへ書き込む。Wails ランタイム（ネイティブ）を優先する。
