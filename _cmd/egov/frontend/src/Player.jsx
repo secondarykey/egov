@@ -121,7 +121,11 @@ export default function Player() {
   // ファイルから読んだフレームレート（useMediaLoader が書き、コマ送りが読む）。
   // コマ送りのフックが先に呼ばれるので Player で持って両方へ渡す
   const fileFpsRef = useRef(0)
-  useKeyboardShortcuts({ videoRef, videoElRef, fileFpsRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen })
+  // handlePlaybackRateChange は下で定義するので、呼ぶ時点で解決する
+  useKeyboardShortcuts({
+    videoRef, videoElRef, fileFpsRef, detectedFpsRef, controlSettingsRef, doZoneSeek, setDiagOpen,
+    onPlaybackRateChange: (rate) => handlePlaybackRateChange(rate, { flashUI: true }),
+  })
 
   // VR の視点・保存・リセット・オーバーレイ・マウス操作
   const vr = useVrView({ mode, mountRef, vrUniformsRef, syncVrSizeRef, requestRenderRef, vrInputRef })
@@ -464,7 +468,13 @@ export default function Player() {
 
   // 再生速度。ファイルを替えても引き継ぐので、video 要素の defaultPlaybackRate にも持たせる
   // （load() で playbackRate は defaultPlaybackRate へ戻る。AnimPlayer はここから初期値を取る）
-  const handlePlaybackRateChange = (rate) => {
+  // キーで変えたとき（flashUI）は、隠れている操作バーを一時的に出して速度の表示を見せる
+  const handlePlaybackRateChange = (rate, { flashUI = false } = {}) => {
+    if (flashUI) {
+      setShowUI(true)
+      clearTimeout(hideTimer.current)
+      hideTimer.current = setTimeout(() => setShowUI(false), controlSettingsRef.current.uiHideDelayMs)
+    }
     setPlaybackRate(rate)
     if (videoRef.current) videoRef.current.playbackRate = rate
     const el = videoElRef.current

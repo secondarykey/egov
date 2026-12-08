@@ -13,9 +13,8 @@ import { useTranslation } from 'react-i18next'
 import SeekBarArea from './SeekBarArea'
 import VideoInfoPanel from './VideoInfoPanel'
 import TimeDisplay from './TimeDisplay'
-import { barStyle, blurFocusWithin } from './utils'
+import { PLAYBACK_RATES, barStyle, blurFocusWithin } from './utils'
 
-const PLAYBACK_RATES = [0.5, 1, 1.5, 2]
 
 // 下部コントロールバー（シークバー・再生操作・音量・ファイル名・全画面）。
 export default function ControlBar({
