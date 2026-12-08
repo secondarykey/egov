@@ -14,13 +14,13 @@ package vrformat
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"egov/internal/isobmff"
 )
 
 // Format は推定結果。空文字列／0 は「決まらなかった」を表す。
@@ -126,8 +126,6 @@ var sphericalV1UUID = []byte{0xff, 0xcc, 0x82, 0x63, 0xf8, 0x55, 0x4a, 0x93, 0x8
 // visualSampleEntryHeader は VisualSampleEntry の固定部の長さ。子box（avcC, st3d 等）はこの後に続く。
 const visualSampleEntryHeader = 78
 
-var errNoMoov = errors.New("vrformat: moov not found")
-
 // FromMetadata は MP4/MOV の Spherical Video メタデータから推定する。
 // 映像トラックが複数ある場合は最初のものを使う。
 func FromMetadata(path string) (Format, error) {
@@ -137,11 +135,11 @@ func FromMetadata(path string) (Format, error) {
 	}
 	defer fp.Close()
 
-	moov, err := readTopLevel(fp, "moov")
+	moov, err := isobmff.ReadTopLevel(fp, "moov", maxMoovSize)
 	if err != nil {
 		return Format{}, err
 	}
-	for _, trak := range children(moov, "trak") {
+	for _, trak := range isobmff.Children(moov, "trak") {
 		if !isVideoTrak(trak) {
 			continue
 		}
@@ -154,133 +152,29 @@ func FromMetadata(path string) (Format, error) {
 	return Format{}, nil
 }
 
-// readTopLevel はファイル先頭から最上位 box を辿り、name の本体を返す。
-// mdat は読まずに読み飛ばす。
-func readTopLevel(r io.ReadSeeker, name string) ([]byte, error) {
-	var hdr [16]byte
-	for {
-		if _, err := io.ReadFull(r, hdr[:8]); err != nil {
-			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-				return nil, errNoMoov
-			}
-			return nil, err
-		}
-		size := uint64(binary.BigEndian.Uint32(hdr[:4]))
-		typ := string(hdr[4:8])
-		hlen := uint64(8)
-		switch size {
-		case 1:
-			if _, err := io.ReadFull(r, hdr[8:16]); err != nil {
-				return nil, err
-			}
-			size = binary.BigEndian.Uint64(hdr[8:16])
-			hlen = 16
-		case 0:
-			// ファイル末尾まで。moov がこれだと大きさが分からないので対象外
-			return nil, errNoMoov
-		}
-		if size < hlen {
-			return nil, errors.New("vrformat: invalid box size")
-		}
-		body := size - hlen
-		if typ == name {
-			if body > maxMoovSize {
-				return nil, errors.New("vrformat: moov too large")
-			}
-			buf := make([]byte, body)
-			if _, err := io.ReadFull(r, buf); err != nil {
-				return nil, err
-			}
-			return buf, nil
-		}
-		if _, err := r.Seek(int64(body), io.SeekCurrent); err != nil {
-			return nil, err
-		}
-	}
-}
-
-// box は子boxの型と本体。
-type box struct {
-	typ  string
-	body []byte
-}
-
-// parseBoxes は data を box の並びとして分解する。壊れていたらそこで打ち切る。
-func parseBoxes(data []byte) []box {
-	var out []box
-	for len(data) >= 8 {
-		size := uint64(binary.BigEndian.Uint32(data[:4]))
-		typ := string(data[4:8])
-		hlen := uint64(8)
-		switch size {
-		case 1:
-			if len(data) < 16 {
-				return out
-			}
-			size = binary.BigEndian.Uint64(data[8:16])
-			hlen = 16
-		case 0:
-			size = uint64(len(data))
-		}
-		if size < hlen || size > uint64(len(data)) {
-			return out
-		}
-		out = append(out, box{typ, data[hlen:size]})
-		data = data[size:]
-	}
-	return out
-}
-
-func children(data []byte, typ string) [][]byte {
-	var out [][]byte
-	for _, b := range parseBoxes(data) {
-		if b.typ == typ {
-			out = append(out, b.body)
-		}
-	}
-	return out
-}
-
-func child(data []byte, typ string) []byte {
-	if c := children(data, typ); len(c) > 0 {
-		return c[0]
-	}
-	return nil
-}
-
-// descend は入れ子の box を順に辿る。
-func descend(data []byte, types ...string) []byte {
-	for _, t := range types {
-		if data = child(data, t); data == nil {
-			return nil
-		}
-	}
-	return data
-}
-
 // isVideoTrak は hdlr の handler_type が vide かを見る。
 // hdlr は FullBox（4バイト）＋ pre_defined（4バイト）の後に handler_type が来る。
 func isVideoTrak(trak []byte) bool {
-	hdlr := descend(trak, "mdia", "hdlr")
+	hdlr := isobmff.Descend(trak, "mdia", "hdlr")
 	return len(hdlr) >= 12 && string(hdlr[8:12]) == "vide"
 }
 
 // fromSampleEntry は Spherical Video V2 の st3d / sv3d を読む。
 func fromSampleEntry(trak []byte) Format {
-	stsd := descend(trak, "mdia", "minf", "stbl", "stsd")
+	stsd := isobmff.Descend(trak, "mdia", "minf", "stbl", "stsd")
 	// stsd は FullBox（4バイト）＋ entry_count（4バイト）の後にサンプルエントリが並ぶ
 	if len(stsd) < 8 {
 		return Format{}
 	}
-	entries := parseBoxes(stsd[8:])
-	if len(entries) == 0 || len(entries[0].body) < visualSampleEntryHeader {
+	entries := isobmff.Parse(stsd[8:])
+	if len(entries) == 0 || len(entries[0].Body) < visualSampleEntryHeader {
 		return Format{}
 	}
-	ext := entries[0].body[visualSampleEntryHeader:]
+	ext := entries[0].Body[visualSampleEntryHeader:]
 
 	var f Format
 	// st3d: FullBox（4バイト）＋ stereo_mode（1バイト）
-	if st3d := child(ext, "st3d"); len(st3d) >= 5 {
+	if st3d := isobmff.Child(ext, "st3d"); len(st3d) >= 5 {
 		switch st3d[4] {
 		case 0:
 			f.Start = "full"
@@ -292,7 +186,7 @@ func fromSampleEntry(trak []byte) Format {
 	}
 	// sv3d/proj の中身が equi なら正距円筒。cbmp（キューブマップ）や
 	// mshp（メッシュ）は egov が貼れないので投影方式は決めない。
-	if equi := descend(ext, "sv3d", "proj", "equi"); equi != nil {
+	if equi := isobmff.Descend(ext, "sv3d", "proj", "equi"); equi != nil {
 		f.Projection = "equirect"
 		f.FOV = 360
 		// equi: FullBox（4バイト）＋ bounds top/bottom/left/right（0.32 固定小数点）。
@@ -318,7 +212,7 @@ var (
 // fromV1 は Spherical Video V1（trak 直下の uuid box に入った XML）を読む。
 func fromV1(trak []byte) Format {
 	var f Format
-	for _, u := range children(trak, "uuid") {
+	for _, u := range isobmff.Children(trak, "uuid") {
 		if len(u) < 16 || !bytes.Equal(u[:16], sphericalV1UUID) {
 			continue
 		}
