@@ -52,7 +52,7 @@ wails3 task local:install   # ビルドしてコピーするだけ（版上げ�
 ## Architecture
 
 - **Two Go modules**: root `egov`（`API` struct と共有ライブラリ、`internal/` 配下に
-  `animimage` / `mp4cut` / `vrformat`）と `_cmd/egov`（Wails3 のエントリポイント・ビルドアセット・
+  `animimage` / `isobmff` / `mp4cut` / `vrformat`、配布するロケールの JSON は `locales/`）と `_cmd/egov`（Wails3 のエントリポイント・ビルドアセット・
   フロントエンド）。`_cmd/egov/go.mod` はルートを `replace` で参照する
 - **Binding**: `api.go` の `API` にメソッドを足す → bindings を再生成 → フロントで
   `_cmd/egov/frontend/bindings/` から import

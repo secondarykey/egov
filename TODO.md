@@ -1,14 +1,5 @@
 # TODO
 
-## 構造の見直し（残り）
-
-急がないもの:
-
-- MP4（ISOBMFF）の箱を読む処理が3つある（`internal/mp4cut` は mp4ff、`internal/vrformat` と
-  `internal/animimage/avif.go` は自前）。後の2つは上位の箱を読むだけなので、まとめる利点は小さい
-- `internal/locales/` は JSON だけで Go パッケージではないが `internal/` にある。移すなら
-  `locales.go` の `//go:embed` のパスも変える
-
 ## 既知の制限・改善
 
 - アニメーション AVIF は video 要素で再生するため、透過（アルファの補助トラック）が反映されない

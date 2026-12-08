@@ -55,7 +55,7 @@ VR描画は球メッシュ＋`PerspectiveCamera` ではなく、**フルスク�
   Spherical Video V2（サンプルエントリ配下の `st3d` / `sv3d/proj/equi`）
   と V1（trak 直下の uuid box の XML）を読み、決まらなかった項目だけを
   ファイル名の印（`_LR`/`_SBS`/`_TB`/`_OU`/`_MONO`/`_180`/`_360`/`_FISHEYE190` など、
-  区切り文字で分けたトークンの完全一致）で埋める。mp4ff は `st3d`/`sv3d` を解釈しないので自前で辿っている
+  区切り文字で分けたトークンの完全一致）で埋める。mp4ff は `st3d`/`sv3d` を解釈しないので、box は `internal/isobmff` で辿っている
 - **推定結果はセッション中の上書きで、ディスクへは書かない。** 見方の好み（向き・表示画角・
   表示投影・平行移動）には触れない。`vrSavedRef`（保存済み）に推定できた項目だけを重ねたものが
   `vrDefaultsRef`（Reset Camera の戻り先）になる。推定できなかった項目は保存済みの値へ戻す

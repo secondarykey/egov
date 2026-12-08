@@ -83,7 +83,8 @@ Chromium（WebView2）の `<video>` で動画として再生できる。
   見せる。video 要素はその1フレームの方を選ぶため、読み込み直後に末尾（duration）へ飛んで
   ended になる（`loadeddata` の時点で `currentTime == duration`）。
   ローカルファイルサーバの `egov.ServeLocalFile()` が、配信時に **`meta` の box type だけを
-  同じ長さの `free` に読み替える**（`animimage.AVIFVideo`、ファイルは書き換えない）。
+  同じ長さの `free` に読み替える**（`animimage.AVIFVideo`、ファイルは書き換えない。`meta` の位置は
+  `isobmff.FindTopLevel` で探す）。
   サイズが変わらないので stco のオフセットは直さなくてよい。ブランドや hdlr（`pict`）は
   そのままで再生できる
 - ⚠️ 検証の落とし穴: 読み込み後にすぐシークするテストでは上の症状が見えない（シーク先は
