@@ -79,9 +79,17 @@ jobs:
       - name: Build or Package
         working-directory: ./_cmd/egov
         shell: bash
+        env:
+          # nfpm.yaml の maintainer はこの2つから作られる（.deb に載る）
+          GIT_COMMITTER_NAME: ${{ github.repository_owner }}
+          GIT_COMMITTER_EMAIL: ${{ github.repository_owner }}@users.noreply.github.com
         run: |
           if [ "${{ runner.os }}" = "macOS" ]; then
             wails3 package
+          elif [ "${{ runner.os }}" = "Linux" ]; then
+            # ビルドしてから .deb を作る（bin/ に egov と egov_<版>-1_<arch>.deb ができる）。
+            # .deb の postinstall が Ubuntu 23.10 以降向けの AppArmor プロファイルを入れる
+            wails3 task linux:create:deb
           else
             wails3 build
           fi
@@ -100,6 +108,11 @@ jobs:
             # zip -r では壊れる。Apple 推奨の ditto を使う
             ditto -c -k --sequesterRsrc . ../../../${ZIP_NAME}
           else
+            # .deb は zip に入れず、別のファイルとしてリリースに載せる
+            for deb in *.deb; do
+              mv "$deb" ../../../
+              echo "DEB_PATH=$deb" >> $GITHUB_ENV
+            done
             # Ubuntu 23.10 以降で起動するための AppArmor の設定スクリプトを同梱する（README 参照）
             cp ../build/linux/egov-apparmor.sh .
             zip -r ../../../${ZIP_NAME} ./*
@@ -111,6 +124,14 @@ jobs:
         with:
           name: ${{ matrix.os }}-asset
           path: ${{ env.ZIP_PATH }}
+
+      - name: Upload Linux Package
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.os }}-deb
+          path: ${{ env.DEB_PATH }}
+          if-no-files-found: error
 
   release:
 
@@ -137,7 +158,9 @@ jobs:
       uses: softprops/action-gh-release@v3
       with:
         name: Release ${{ github.ref_name }}
-        files: ./all-zips/*.zip
+        files: |
+          ./all-zips/*.zip
+          ./all-zips/*.deb
         generate_release_notes: true
         draft: true
         prerelease: false
@@ -158,6 +181,7 @@ jobs:
           ### ⚠️ Linux 版をお使いの方へ
 
           Ubuntu 23.10 以降では、AppArmor の制限で WebKitGTK のサンドボックスが動かず、そのままでは起動時にエラーになります。
-          起動する前に、zip に同梱の `egov-apparmor.sh` を展開した場所で一度だけ実行し、egov 用の AppArmor プロファイルを入れてください。
+          `.deb`（`sudo apt install ./egov_*.deb`）で入れた場合は、インストール時に AppArmor のプロファイルも入るので、そのまま起動できます。
+          zip 版は、起動する前に同梱の `egov-apparmor.sh` を展開した場所で一度だけ実行し、egov 用の AppArmor プロファイルを入れてください。
           詳しくは README の「[Linux 版の実行について](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#linux-版の実行について)」を見てください。
 

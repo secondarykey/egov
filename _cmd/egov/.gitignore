@@ -9,4 +9,5 @@ build/ios/**
 build/android/
 build/docker/
 Taskfile.local.yml
-
+# linux:create:deb が生成する（nfpm が .deb に入れる）
+build/linux/egov.desktop

@@ -8,7 +8,8 @@
 # egov を移したらやり直す。
 #
 # .deb は nfpm/scripts/postinstall.sh が /usr/local/bin/egov 向けに同じものを入れる。
-# 中身を変えるときは両方を直す。
+# 中身を変えるときは両方を直す。.deb のプロファイル（egov）を上書きしないよう、
+# こちらはファイル名・プロファイル名を egov-zip にしている。
 #
 # 使い方:
 #   ./egov-apparmor.sh [egov のパス]   入れる（省略時はこのスクリプトと同じ場所の egov）
@@ -16,11 +17,11 @@
 # root でなければ sudo で実行し直す（実行権限が無くても sh egov-apparmor.sh で動く）。
 set -eu
 
-PROFILE=/etc/apparmor.d/egov
+PROFILE=/etc/apparmor.d/egov-zip
 
 if [ "${1:-}" = "--remove" ]; then
   if [ ! -f "$PROFILE" ]; then
-    echo "No AppArmor profile for egov is installed."
+    echo "No AppArmor profile $PROFILE is installed."
     exit 0
   fi
   if [ "$(id -u)" -ne 0 ]; then
@@ -57,10 +58,10 @@ cat > "$PROFILE" <<EOF
 abi <abi/4.0>,
 include <tunables/global>
 
-profile egov "$target" flags=(unconfined) {
+profile egov-zip "$target" flags=(unconfined) {
   userns,
 
-  include if exists <local/egov>
+  include if exists <local/egov-zip>
 }
 EOF
 apparmor_parser -r "$PROFILE"

@@ -74,9 +74,11 @@ Ubuntu 23.10 以降では、そのままだと起動時にエラーになりま�
 egov が使う WebKitGTK は、開いた動画や画像を解釈するプロセスをサンドボックス（bubblewrap）で隔離します。
 そのためには非特権ユーザー名前空間が要りますが、Ubuntu は AppArmor で許可されたアプリにしかそれを認めていません。
 
-`.deb` でインストールした場合は、インストール時に egov 用の AppArmor プロファイル（`/etc/apparmor.d/egov`）が入るので、何もしなくて動きます。
+GitHub Release の `.deb` を `sudo apt install ./egov_<版>-1_amd64.deb` でインストールした場合は、
+インストール時に egov 用の AppArmor プロファイル（`/etc/apparmor.d/egov`）が入るので、何もしなくて動きます。
 
 zip 版は、展開した場所で同梱の `egov-apparmor.sh` を一度だけ実行してください（途中で `sudo` のパスワードを聞かれます）。
+プロファイルは `/etc/apparmor.d/egov-zip` に入ります（`.deb` のものとは別）。
 プロファイルは egov の場所に結び付くので、egov を移したら実行し直してください。
 
 ```bash
