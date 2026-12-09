@@ -24,6 +24,7 @@ fi
 # （それ以外は何も縛らない。Ubuntu が epiphany などに入れているものと同じ形）。
 # abi 4.0 が無い環境（Ubuntu 22.04 以前・AppArmor の無いディストリ）にはこの制限が無い。
 # nfpm.yaml は wails3 update build-assets で作り直されるので、ファイルは同梱せずここで書く。
+# zip 版向けの build/linux/egov-apparmor.sh も同じ中身を書く。変えるときは両方を直す。
 if [ -f /etc/apparmor.d/abi/4.0 ] && command -v apparmor_parser >/dev/null 2>&1; then
   echo "Installing AppArmor profile..."
   cat > /etc/apparmor.d/egov <<'EOF'

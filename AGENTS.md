@@ -141,7 +141,8 @@ wails3 task local:install   # ビルドしてコピーするだけ（版上げ�
 - Linux（Ubuntu 23.10 以降）は AppArmor が非特権ユーザー名前空間を禁じていて、WebKitGTK 6.0 の
   サンドボックス（bubblewrap）が起動できない。egov に `userns,` だけを許す AppArmor プロファイルで通す。
   .deb は `build/linux/nfpm/scripts/postinstall.sh` が書き込む（`nfpm.yaml` は `update build-assets` で
-  作り直されるので、そこに同梱しない）。zip 版は README の手順。
+  作り直されるので、そこに同梱しない）。zip 版は `build/linux/egov-apparmor.sh`（`release.yml` が zip に入れる）。
+  プロファイルの中身は postinstall とスクリプトの2か所にあるので、変えるときは両方を直す。
   **`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS` をアプリ側で既定にしない**（開いた動画・画像を解釈する
   プロセスの隔離が外れる）
 - Linux では `-tags production,devtools` がビルドできない。本番ビルドの切り分けには

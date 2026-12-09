@@ -76,23 +76,18 @@ egov が使う WebKitGTK は、開いた動画や画像を解釈するプロセ�
 
 `.deb` でインストールした場合は、インストール時に egov 用の AppArmor プロファイル（`/etc/apparmor.d/egov`）が入るので、何もしなくて動きます。
 
-zip 版は、置いた場所の `egov` を指定して、一度だけ次を実行してください（`sudo` が要ります）。
-場所を移したら、やり直してください。
+zip 版は、展開した場所で同梱の `egov-apparmor.sh` を一度だけ実行してください（途中で `sudo` のパスワードを聞かれます）。
+プロファイルは egov の場所に結び付くので、egov を移したら実行し直してください。
 
 ```bash
-EGOV="$(realpath ./egov)"   # 置いた egov のパス
-sudo tee /etc/apparmor.d/egov >/dev/null <<EOF
-abi <abi/4.0>,
-include <tunables/global>
-
-profile egov "$EGOV" flags=(unconfined) {
-  userns,
-
-  include if exists <local/egov>
-}
-EOF
-sudo apparmor_parser -r /etc/apparmor.d/egov
+./egov-apparmor.sh                 # 同じ場所の egov 向けに入れる
+./egov-apparmor.sh /path/to/egov   # 別の場所の egov を指定する
+./egov-apparmor.sh --remove        # 外す
 ```
+
+スクリプトが同梱されていない版（0.8.1 以前）では、
+[`_cmd/egov/build/linux/egov-apparmor.sh`](_cmd/egov/build/linux/egov-apparmor.sh) をダウンロードし、
+`sh egov-apparmor.sh /path/to/egov` で実行してください。
 
 このプロファイルは egov にユーザー名前空間を許すだけで、それ以外は何も制限しません。
 環境変数 `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` でも起動はできますが、サンドボックスが外れるのでおすすめしません。

@@ -100,6 +100,8 @@ jobs:
             # zip -r では壊れる。Apple 推奨の ditto を使う
             ditto -c -k --sequesterRsrc . ../../../${ZIP_NAME}
           else
+            # Ubuntu 23.10 以降で起動するための AppArmor の設定スクリプトを同梱する（README 参照）
+            cp ../build/linux/egov-apparmor.sh .
             zip -r ../../../${ZIP_NAME} ./*
           fi
           echo "ZIP_PATH=${ZIP_NAME}" >> $GITHUB_ENV
@@ -156,6 +158,6 @@ jobs:
           ### ⚠️ Linux 版をお使いの方へ
 
           Ubuntu 23.10 以降では、AppArmor の制限で WebKitGTK のサンドボックスが動かず、そのままでは起動時にエラーになります。
-          起動する前に、README の「[Linux 版の実行について](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#linux-版の実行について)」の手順で、
-          egov 用の AppArmor プロファイルを一度だけ入れてください。
+          起動する前に、zip に同梱の `egov-apparmor.sh` を展開した場所で一度だけ実行し、egov 用の AppArmor プロファイルを入れてください。
+          詳しくは README の「[Linux 版の実行について](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#linux-版の実行について)」を見てください。
 
