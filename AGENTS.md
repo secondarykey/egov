@@ -138,6 +138,15 @@ wails3 task local:install   # ビルドしてコピーするだけ（版上げ�
   ウィンドウの復元は `WindowRuntimeReady` で行う
 - Linux では `webkitenv_linux.go` が `WEBKIT_DISABLE_DMABUF_RENDERER=1` を既定にしている
   （DMA-BUF による映像化け対策、`application.New()` より前に設定）
+- Linux（Ubuntu 23.10 以降）は AppArmor が非特権ユーザー名前空間を禁じていて、WebKitGTK 6.0 の
+  サンドボックス（bubblewrap）が起動できない。egov に `userns,` だけを許す AppArmor プロファイルで通す。
+  .deb は `build/linux/nfpm/scripts/postinstall.sh` が書き込む（`nfpm.yaml` は `update build-assets` で
+  作り直されるので、そこに同梱しない）。zip 版は `build/linux/egov-apparmor.sh`（`release.yml` が zip に入れる）。
+  名前は .deb が `egov`、zip 版が `egov-zip`（同じ名前だと上書きし合う）。
+  プロファイルの中身は postinstall とスクリプトの2か所にあるので、変えるときは両方を直す。
+  `release.yml` は Linux で `wails3 task linux:create:deb` を実行し、.deb を zip とは別にリリースへ載せる。
+  **`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS` をアプリ側で既定にしない**（開いた動画・画像を解釈する
+  プロセスの隔離が外れる）
 - Linux では `-tags production,devtools` がビルドできない。本番ビルドの切り分けには
   `Ctrl+Shift+D` の診断オーバーレイ（`player/DiagnosticsOverlay.jsx`）を使う
 
