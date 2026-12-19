@@ -12,3 +12,10 @@
 ## 依存
 
 - i18next を 26.3.4 以上に上げる: `npm audit` が moderate の脆弱性（GHSA-6jcc-5g8w-32mx、deepExtend が組み込みオブジェクトを壊す DoS）を出す。入っているのは 26.0.8（`package.json` は `^26.0.8` だが lock で止まっている）
+
+## CI
+
+- `.github/variables` に `GO_VERSION`・`NODE_VERSION` を足す（2026-12-19）: 今は `WAILS_VERSION` だけで、`release.yml`・`versionup.yml` の `go-version: '1.27'` と
+  `release.yml` の `node-version: '22'` は直書き。どちらのワークフローも Load variables が Setup Go の後ろにあるので、checkout の直後へ移してから
+  `${{ env.GO_VERSION }}`（パッチまで。ローカルの `go version` に合わせる）・`${{ env.NODE_VERSION }}` にする（wails3 スキルの `references/versioning.md`）。
+  Node は特に理由が無ければ最新の LTS にする（2026-12-19 時点で 26。22 にした理由はコミットにも workflow にも見当たらない）
