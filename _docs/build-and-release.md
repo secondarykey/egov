@@ -37,8 +37,9 @@ go run ./_cmd/build.go audit             # npm audit fix → package.json・lock
   先に `git fetch --tags` して CI が打ったタグを取る。タグは打たない
 - 版の正は `_cmd/egov/version`。`versionup` / `sync` が `config.yml`・`package.json`・`package-lock.json` に写し、
   `wails3 update build-assets` で各 OS のファイルを作り直す
-- `update build-assets` は手直しした `build/Taskfile.yml` をテンプレートで上書きするので、`build.go` が元に戻す。
-  **そのファイルにコミットしていない変更があると戻せない**（消える）ので、触っているときは先にコミットする
+- `update build-assets` が手直しした `build/Taskfile.yml` などを書き換えたら、`build.go` が元に戻す
+  （以前の wails3 は上書きした。v3.0.0 では書き換わらないことを確認）。
+  **コミットしていない変更は戻せない**ので、触っているときは先にコミットする
 - **`wails3` CLI の版を `.github/variables` の `WAILS_VERSION` に揃える。** CLI が違うと
   `update build-assets` の出力が変わる（例: v3.0.0 は `info.json` の言語キーを `0409`、beta.26 は `0000` にする）
 - `package-lock.json` がビルドで書き換わっていたら `versionup`・`audit` が止まる。意図した変更ならコミットし、

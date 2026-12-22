@@ -160,8 +160,8 @@ go run ./_cmd/build.go dist           # 配布物を dist/ に作る（CI と同
   New-Item -ItemType Junction -Path "_cmd\egov\frontend\node_modules" -Target "D:\Go\Projects\egov\_cmd\egov\frontend\node_modules"
   New-Item -ItemType Directory -Path "_cmd\egov\frontend\dist" -Force   # go:embed 用
   ```
-- `build/Taskfile.yml` は2か所を手で直してある。`wails3 update build-assets` で上書きされるので、
-  実行したら直し直す（`build.go versionup` / `sync` は実行後に自動で戻す。コミットしていない変更は戻せない）
+- `build/Taskfile.yml` は2か所を手で直してある。`wails3 update build-assets` で上書きされたら
+  直し直す（v3.0.0 では上書きされないことを確認。`build.go versionup` / `sync` は実行後に自動で戻す。コミットしていない変更は戻せない）
   - `install:frontend:deps` は `status: test -d node_modules`
   - `generate:icons` は `appicon.png` からだけ作る（`-iconcomposerinput appicon.icon` を渡さない）。
     `build/appicon.icon` はテンプレートの Wails ロゴのままで、macOS 26 以上ではそれが Mac 版のアイコンになる
