@@ -31,23 +31,25 @@ Regenerate Go→JavaScript bindings (`frontend/bindings/`, Git 管理外) after 
 wails3 generate bindings -f '' -clean=true
 ```
 
-### ローカルデプロイ（`local:deploy` / `local:install`）
+### 版上げ・インストール・配布物（`_cmd/build.go`）
 
-`_cmd/egov/Taskfile.local.yml`（Git 管理外。`Taskfile.yml` から `optional: true` で include）を
-置くと、ビルドして常用の場所へコピーするタスクが増える。雛形と各段の理由は
-[`_docs/local-deploy.md`](_docs/local-deploy.md)。
+リポジトリルートで動かす。詳しくは [`_docs/build-and-release.md`](_docs/build-and-release.md)。
 
 ```bash
-wails3 task local:deploy    # 版上げ（必要なら）→ ビルド情報の反映 → ビルド → そのコミット → コピー
-wails3 task local:install   # ビルドしてコピーするだけ（版上げ・コミットはしない）
+go run ./_cmd/build.go version -all   # 今の版・タグの有無・versionup で上がる先
+go run ./_cmd/build.go versionup      # 版上げ → ビルド情報の反映 → そのファイルだけコミット（minor・major・1.2.3 も）
+go run ./_cmd/build.go install        # ビルドして常用の場所へコピー（版上げ・コミットはしない）
+go run ./_cmd/build.go dist           # 配布物を dist/ に作る（CI と同じ手順）
 ```
 
-- 版は `go run _cmd/version.go -auto` が上げる（`v`+今の版のタグがあるときだけ patch +1）。
-  タグは CI（`versionup.yml`）だけが打つので、`TAG_VERSION` の既定は `false`。
-  `git fetch --tags` しないと、リリース後も次の版に上がらない
-- `wails3` CLI は `.github/variables` の `WAILS_VERSION` に揃える。ずれると
-  `update build-assets` が CI と違う中身を生成し、ビルド情報のコミットが CI と打ち消し合う
-- `Taskfile.yml` のタスクから `local:` を呼ばない（ファイルが無い環境で落ちる）
+- 版は**手元の `versionup` だけ**が上げる（`v`+今の版のタグがあるときだけ patch +1）。CI は上げない
+- タグは CI（`release.yml`）だけが打つ。main への PR のマージで打ち、`release` のラベルがある PR だけ
+  ビルドしてリリースの下書きを作る（PR の本文がリリースノートになる）。手元で打たない
+- コピー先は Git 管理外の `_cmd/local.env` に `DEPLOY_DEST=<フォルダ>` と書く
+- `install`・`dist`・`audit` はワークツリーでは動かない。ビルドの確認は `_cmd/egov` で `wails3 build LOCAL=true`
+- `wails3` CLI は `.github/variables` の `WAILS_VERSION` に揃える。ずれると `update build-assets` が違う中身を生成する
+- 表示する版（`0.9.1+DEV` / `0.9.1+Local`）は `build/<OS>/Taskfile.yml` の `LDFLAGS` で埋め込む。
+  `-ldflags` を `BUILD_FLAGS` に戻さない（2回渡すと後ろだけが効く）
 
 ## Architecture
 
@@ -85,7 +87,7 @@ wails3 task local:install   # ビルドしてコピーするだけ（版上げ�
 | [`_docs/vr-projection.md`](_docs/vr-projection.md) | VR投影シェーダ、素材形式の推定、色空間、視点の保存とリセット |
 | [`_docs/images-and-animations.md`](_docs/images-and-animations.md) | 静止画、アニメーション画像（WebP/GIF/APNG）の展開と再生、アニメーション AVIF |
 | [`_docs/range-extract.md`](_docs/range-extract.md) | MP4 の無劣化切り出し（`internal/mp4cut`）と UI |
-| [`_docs/local-deploy.md`](_docs/local-deploy.md) | `Taskfile.local.yml` の雛形（`local:deploy` / `local:install`）と CI との分担 |
+| [`_docs/build-and-release.md`](_docs/build-and-release.md) | `_cmd/build.go`（版上げ・インストール・配布物）、表示する版の埋め込み、`release.yml` との分担 |
 | [`_docs/player-structure.md`](_docs/player-structure.md) | `Player.jsx` とフックの分担、一度だけ登録するリスナーと ref の決まり、触ったあとの確認項目（Player やフックを触る前に読む） |
 
 ## 守ること
@@ -141,10 +143,10 @@ wails3 task local:install   # ビルドしてコピーするだけ（版上げ�
 - Linux（Ubuntu 23.10 以降）は AppArmor が非特権ユーザー名前空間を禁じていて、WebKitGTK 6.0 の
   サンドボックス（bubblewrap）が起動できない。egov に `userns,` だけを許す AppArmor プロファイルで通す。
   .deb は `build/linux/nfpm/scripts/postinstall.sh` が書き込む（`nfpm.yaml` は `update build-assets` で
-  作り直されるので、そこに同梱しない）。zip 版は `build/linux/egov-apparmor.sh`（`release.yml` が zip に入れる）。
+  作り直されるので、そこに同梱しない）。zip 版は `build/linux/egov-apparmor.sh`（`build.go dist` が zip に入れる）。
   名前は .deb が `egov`、zip 版が `egov-zip`（同じ名前だと上書きし合う）。
   プロファイルの中身は postinstall とスクリプトの2か所にあるので、変えるときは両方を直す。
-  `release.yml` は Linux で `wails3 task linux:create:deb` を実行し、.deb を zip とは別にリリースへ載せる。
+  `build.go dist` は Linux で `wails3 task linux:create:deb` を実行し、.deb を zip とは別に `dist/` へ置く。
   **`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS` をアプリ側で既定にしない**（開いた動画・画像を解釈する
   プロセスの隔離が外れる）
 - Linux では `-tags production,devtools` がビルドできない。本番ビルドの切り分けには
@@ -159,7 +161,7 @@ wails3 task local:install   # ビルドしてコピーするだけ（版上げ�
   New-Item -ItemType Directory -Path "_cmd\egov\frontend\dist" -Force   # go:embed 用
   ```
 - `build/Taskfile.yml` は2か所を手で直してある。`wails3 update build-assets` で上書きされるので、
-  実行したら直し直す（versionup.yml は実行後に `git checkout -- build/Taskfile.yml` で戻している）
+  実行したら直し直す（`build.go versionup` / `sync` は実行後に自動で戻す。コミットしていない変更は戻せない）
   - `install:frontend:deps` は `status: test -d node_modules`
   - `generate:icons` は `appicon.png` からだけ作る（`-iconcomposerinput appicon.icon` を渡さない）。
     `build/appicon.icon` はテンプレートの Wails ロゴのままで、macOS 26 以上ではそれが Mac 版のアイコンになる
