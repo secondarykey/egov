@@ -19,3 +19,7 @@
   `release.yml` の `node-version: '22'` は直書き。どちらのワークフローも Load variables が Setup Go の後ろにあるので、checkout の直後へ移してから
   `${{ env.GO_VERSION }}`（パッチまで。ローカルの `go version` に合わせる）・`${{ env.NODE_VERSION }}` にする（wails3 スキルの `references/versioning.md`）。
   Node は特に理由が無ければ最新の LTS にする（2026-12-19 時点で 26。22 にした理由はコミットにも workflow にも見当たらない）
+- 版上げ・ビルド・リリースを wails3 スキルの標準に移す（2026-12-20）: `_cmd/version.go`・`Taskfile.local.yml`・`versionup.yml`・タグの push で動く `release.yml` を、
+  `_cmd/build.go` と PR の `release` のラベルで動く release.yml に置き換える（wails3 スキルの `references/build-go.md`(ひな形は `templates/`。実例は brender)）。
+  README の macOS・Linux の注意は `INSTALL.md` に移し、リリースノートからリンクする。上の `.github/variables` の件もひな形に合わせれば片付く。
+  今の版 0.9.0 はタグ（v0.8.2 まで）より先なので、移したあとの最初のリリースで 0.9.0 を出す
