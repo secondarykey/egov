@@ -63,7 +63,7 @@ func TestGIFDisposal(t *testing.T) {
 	if err := gif.EncodeAll(&buf, g); err != nil {
 		t.Fatal(err)
 	}
-	anim, err := Decode(&buf)
+	anim, err := Decode(buf.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestAPNGBlendAndDisposal(t *testing.T) {
 	if err := apng.Encode(&buf, a); err != nil {
 		t.Fatal(err)
 	}
-	anim, err := Decode(&buf)
+	anim, err := Decode(buf.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}

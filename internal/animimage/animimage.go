@@ -8,6 +8,9 @@
 //
 // 形式ごとの差（フレームの位置・重ね方・表示後の消し方・表示時間の単位）は
 // 各デコーダで frame へ揃え、合成は compose が一手に引き受ける。
+//
+// 展開後は圧縮時の数十倍の大きさになるので、デコードの前に枚数とキャンバスの大きさから
+// 合計を見積もって MaxBytes を超えるものを断り、フレームは1枚ずつデコードして合成する。
 package animimage
 
 import (
@@ -17,7 +20,6 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
-	"io"
 	"os"
 )
 
@@ -75,8 +77,16 @@ type format struct {
 	sniff func(head []byte) bool
 	// animated は r（ファイル先頭から）がアニメーションかを軽く判定する
 	animated func(r *bufio.Reader) bool
-	// decode は全フレームとキャンバスサイズを返す
-	decode func(r io.Reader) (w, h int, frames []frame, err error)
+	// open はファイル全体の構造だけを読む。画素のデコードは source.frame まで行わない
+	open func(data []byte) (*source, error)
+}
+
+// source はデコード前のアニメーション。
+type source struct {
+	w, h int // キャンバスサイズ
+	n    int // フレーム数
+	// frame は i 枚目をデコードする。0 から順に1回ずつ呼ぶこと
+	frame func(i int) (frame, error)
 }
 
 const sniffLen = 32
@@ -108,47 +118,53 @@ func IsAnimated(path string) bool {
 
 // Load は path のアニメーション画像をデコードし、全フレームを合成する。
 func Load(path string) (*Animation, error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	return Decode(f)
+	return Decode(data)
 }
 
-// Decode は r のアニメーション画像をデコードし、全フレームを合成する。
+// Decode はファイルの中身 data のアニメーション画像をデコードし、全フレームを合成する。
 // 1フレームしか無い素材はエラーにする（静止画として扱うべきもの）。
-func Decode(r io.Reader) (*Animation, error) {
-	br := bufio.NewReader(r)
-	head, _ := br.Peek(sniffLen)
-	ft := sniff(head)
+func Decode(data []byte) (*Animation, error) {
+	ft := sniff(data[:min(len(data), sniffLen)])
 	if ft == nil {
 		return nil, errors.New("animimage: unsupported format")
 	}
-	w, h, frames, err := ft.decode(br)
+	src, err := ft.open(data)
 	if err != nil {
 		return nil, fmt.Errorf("animimage: %s: %w", ft.name, err)
 	}
-	if w <= 0 || h <= 0 {
-		return nil, fmt.Errorf("animimage: %s: invalid canvas %dx%d", ft.name, w, h)
+	if src.w <= 0 || src.h <= 0 {
+		return nil, fmt.Errorf("animimage: %s: invalid canvas %dx%d", ft.name, src.w, src.h)
 	}
-	if len(frames) < 2 {
+	if src.n < 2 {
 		return nil, ErrNotAnimated
 	}
-	if int64(w)*int64(h)*4*int64(len(frames)) > MaxBytes {
+	// w*h*4*n > MaxBytes と同じ。壊れたヘッダの大きな値で桁あふれしないよう割り算で比べる
+	if int64(src.w) > MaxBytes/4/int64(src.h)/int64(src.n) {
 		return nil, ErrTooLarge
 	}
-	return compose(w, h, frames), nil
+	anim, err := compose(src)
+	if err != nil {
+		return nil, fmt.Errorf("animimage: %s: %w", ft.name, err)
+	}
+	return anim, nil
 }
 
-// compose はフレームを順にキャンバスへ重ね、各時点のキャンバス全体を複製して残す。
+// compose はフレームを1枚ずつデコードしてキャンバスへ重ね、各時点のキャンバス全体を複製して残す。
 // 初期状態と「消す」は透明。GIF の背景色・WebP の BackgroundColor は仕様上ヒントで、
 // ブラウザや libwebp の anim_decode も透明で扱うのでそれに倣う。
-func compose(w, h int, frames []frame) *Animation {
-	anim := &Animation{Width: w, Height: h}
-	canvas := image.NewNRGBA(image.Rect(0, 0, w, h))
+func compose(src *source) (*Animation, error) {
+	anim := &Animation{Width: src.w, Height: src.h}
+	canvas := image.NewNRGBA(image.Rect(0, 0, src.w, src.h))
 	var saved []byte
-	for _, fr := range frames {
+	for i := range src.n {
+		fr, err := src.frame(i)
+		if err != nil {
+			return nil, fmt.Errorf("frame %d: %w", i, err)
+		}
 		rect := fr.rect.Intersect(canvas.Rect)
 		if fr.dispose == disposePrevious {
 			saved = append(saved[:0], canvas.Pix...)
@@ -173,5 +189,5 @@ func compose(w, h int, frames []frame) *Animation {
 			copy(canvas.Pix, saved)
 		}
 	}
-	return anim
+	return anim, nil
 }
