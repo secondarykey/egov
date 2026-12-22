@@ -1,32 +1,136 @@
-name: Multi-OS Build
+# リリース:main への PR のマージで、版が上がっていればタグを打つ。PR に release のラベルがあれば、続けてビルドしてリリースの下書きを作る。
+#
+# 版は手元で上げる(go run ./_cmd/build.go versionup。版上げ・ビルド情報の反映・コミット)。CI では版を上げない。
+# 版の読み取り・ビルド情報の確かめ・配布物づくりも build.go がやる(手元と CI で同じ手順になる)。
+#   版が上がっている PR       → v+version のタグを打つ(ラベルが無ければタグだけ)
+#   release のラベルがある PR → タグを打ったあと、ビルドしてリリースの下書きを作る
+#   版が上がっていない PR     → 何もしない(docs だけの PR など)
+# 打ってあるタグをあとからリリースするときは、Actions の画面でこのワークフローを選び、タグを指定して動かす(workflow_dispatch)。
+#
+# タグもリリースも GITHUB_TOKEN で作る。ビルドは同じワークフローの中で続けて動かすので、PAT(MY_GITHUB_TOKEN)は要らない。
+# (GITHUB_TOKEN で push したタグではほかのワークフローが起動しないが、ここでは起動させる必要が無い)
+name: Release
 
 on:
-  push:
-    tags:
-      - 'v*'
+  pull_request:
+    branches: [ main ]
+    types: [ closed ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'リリースする、打ってあるタグ(例 v1.2.3)'
+        required: true
+
+# 続けてマージしたときに、タグの確認と作成が重ならないよう 1 つずつ動かす
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
 
+  tag:
+
+    # マージされた PR か、手で動かしたときだけ(マージせずに閉じた PR では動かさない)
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # タグの push
+
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+      release: ${{ steps.decide.outputs.release }}
+
+    steps:
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # マージでできた main のコミット(手で動かしたときは指定したタグ)
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.pull_request.merge_commit_sha }}
+
+      - name: Load variables
+        shell: bash
+        run: cat .github/variables >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        # build.go を動かすだけ(標準ライブラリだけなので依存は取ってこない)
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Decide tag and release
+        id: decide
+        shell: bash
+        env:
+          HAS_RELEASE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'release') }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          # 手で動かしたとき:打ってあるタグをリリースするだけ
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if ! git ls-remote --exit-code --tags origin "refs/tags/$INPUT_TAG" >/dev/null; then
+              echo "::error::タグ $INPUT_TAG がありません"
+              exit 1
+            fi
+            case "$INPUT_TAG" in
+              v*-*|v*+*) echo "::error::記号の付いたタグ($INPUT_TAG)はリリースしません"; exit 1 ;;
+            esac
+            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          VERSION="$(go run ./_cmd/build.go version)"
+          TAG="v$VERSION"
+
+          # 版が上がっていない(タグがもうある)なら何もしない
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            if [ "$HAS_RELEASE_LABEL" = "true" ]; then
+              echo "::error::release のラベルがありますが、$TAG はもうあります。手元で版を上げて(go run ./_cmd/build.go versionup)からマージしてください"
+              exit 1
+            fi
+            echo "::notice::$TAG はもうあるので、タグもリリースも作りません"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # ビルド情報が version にそろっているか(手元の versionup・sync を忘れていないか)。CI では作り直さない
+          go run ./_cmd/build.go check
+
+          git tag "$TAG"
+          git push origin "$TAG"
+          echo "::notice::$TAG を打ちました(release のラベル: $HAS_RELEASE_LABEL)"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "release=$HAS_RELEASE_LABEL" >> "$GITHUB_OUTPUT"
+
   build:
+
+    needs: tag
+    if: needs.tag.outputs.release == 'true'
 
     strategy:
       fail-fast: false
       matrix:
-        # Linux は対応をうたう最古のディストリに固定する。ubuntu-latest は 2026-11 に
-        # 26.04（glibc 2.43）へ移り、そこでビルドすると 24.04 / Debian 13 で起動しなくなる。
+        # Linux は対応をうたう最古のディストリに固定する。ubuntu-latest は 26.04（glibc 2.43）へ移り、
+        # そこでビルドすると 24.04 / Debian 13 で起動しなくなる。
         # macOS は macos-latest（macOS 26）。generate:icons は png からだけアイコンを作る
         # （build/appicon.icon はテンプレートの Wails ロゴのままなので使わない）。
-        # macos-14 以降は arm64 なので、成果物は Apple Silicon 専用。
+        # macos-14 以降は arm64 なので、成果物は Apple Silicon 専用。署名・公証はしない（INSTALL.md で案内）。
         os: [ubuntu-24.04, windows-latest, macos-latest]
-    if: |
-      contains(github.ref, 'refs/tags/v') &&
-      !contains(github.ref, '-') &&
-      !contains(github.ref, '+')
     runs-on: ${{ matrix.os }}
 
     steps:
 
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+
+      - name: Load variables
+        shell: bash
+        run: cat .github/variables >> "$GITHUB_ENV"
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -39,20 +143,12 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
-
-      - name: Get Go Env
-        shell: bash
-        run: |
-          echo "GOOS=$(go env GOOS)" >> $GITHUB_ENV
-          echo "GOARCH=$(go env GOARCH)" >> $GITHUB_ENV
-          echo "APP_NAME=egov" >> $GITHUB_ENV
-          echo "VERSION=$(cat _cmd/egov/version | xargs)" >> $GITHUB_ENV
+          go-version: ${{ env.GO_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Display version
         run: |
@@ -61,14 +157,16 @@ jobs:
           node -v
           npm -v
 
-      - name: Load variables
-        # matrix に windows-latest が入るため shell: bash は必須。
-        # 既定の pwsh では $GITHUB_ENV がファイルに解決されず WAILS_VERSION が空になる。
-        shell: bash
-        run: cat .github/variables >> $GITHUB_ENV
+      # wails3 の CLI を版ごとに取っておき、毎回の go install(1 分近く)を省く
+      - name: Cache Wails CLI
+        id: wails-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails3*
+          key: wails3-${{ runner.os }}-${{ env.WAILS_VERSION }}-go${{ env.GO_VERSION }}
 
       - name: Install Wails CLI
-        # .github/variables でピン留めしたバージョンを使う（@latest は使わない）
+        if: steps.wails-cache.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Wails doctor
@@ -76,73 +174,26 @@ jobs:
           wails3 version
           wails3 doctor
 
-      - name: Build or Package
-        working-directory: ./_cmd/egov
+      # 配布物を dist/ に作る(egov-<版>_<OS>_<arch>.zip。Linux は .deb も)
+      - name: Build distribution
         shell: bash
         env:
           # nfpm.yaml の maintainer はこの2つから作られる（.deb に載る）
           GIT_COMMITTER_NAME: ${{ github.repository_owner }}
           GIT_COMMITTER_EMAIL: ${{ github.repository_owner }}@users.noreply.github.com
-        run: |
-          if [ "${{ runner.os }}" = "macOS" ]; then
-            wails3 package
-          elif [ "${{ runner.os }}" = "Linux" ]; then
-            # ビルドしてから .deb を作る（bin/ に egov と egov_<版>-1_<arch>.deb ができる）。
-            # .deb の postinstall が Ubuntu 23.10 以降向けの AppArmor プロファイルを入れる
-            wails3 task linux:create:deb
-          else
-            wails3 build
-          fi
-
-      - name: Archive Build Results
-        shell: bash
-        run: |
-          export GOOS=$(go env GOOS)
-          export GOARCH=$(go env GOARCH)
-          export ZIP_NAME="egov-${VERSION}_${GOOS}_${GOARCH}.zip"
-          cd ./_cmd/egov/bin
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            7z a ../../../${ZIP_NAME} ./*
-          elif [ "${{ runner.os }}" = "macOS" ]; then
-            # .app は拡張属性・シンボリックリンク・署名リソースを含むディレクトリのため
-            # zip -r では壊れる。Apple 推奨の ditto を使う
-            ditto -c -k --sequesterRsrc . ../../../${ZIP_NAME}
-          else
-            # .deb は zip に入れず、別のファイルとしてリリースに載せる
-            for deb in *.deb; do
-              mv "$deb" ../../../
-              echo "DEB_PATH=$deb" >> $GITHUB_ENV
-            done
-            # Ubuntu 23.10 以降で起動するための AppArmor の設定スクリプトを同梱する（README 参照）
-            cp ../build/linux/egov-apparmor.sh .
-            zip -r ../../../${ZIP_NAME} ./*
-          fi
-          echo "ZIP_PATH=${ZIP_NAME}" >> $GITHUB_ENV
+        run: go run ./_cmd/build.go dist
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.os }}-asset
-          path: ${{ env.ZIP_PATH }}
-
-      - name: Upload Linux Package
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ matrix.os }}-deb
-          path: ${{ env.DEB_PATH }}
+          path: dist/*
           if-no-files-found: error
 
   release:
 
-    needs: build
+    needs: [ tag, build ]
 
-    if: |
-      success() &&
-      startsWith(github.ref, 'refs/tags/v') &&
-      !contains(github.ref, '-') &&
-      !contains(github.ref, '+')
-    # バイナリを作らないジョブも Linux のビルドと同じランナーにそろえる
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -151,37 +202,26 @@ jobs:
     - name: Download all artifacts
       uses: actions/download-artifact@v8
       with:
-        path: ./all-zips
+        path: ./all-dist
         merge-multiple: true
 
     - name: Create GitHub Release
       uses: softprops/action-gh-release@v3
       with:
-        name: Release ${{ github.ref_name }}
+        # タグは tag のジョブ(または手元)で打ってあるものを使う
+        tag_name: ${{ needs.tag.outputs.tag }}
+        name: Release ${{ needs.tag.outputs.tag }}
         files: |
-          ./all-zips/*.zip
-          ./all-zips/*.deb
+          ./all-dist/*.zip
+          ./all-dist/*.deb
+        # リリースノートの先頭に、マージした PR の本文を入れる(その下に GitHub が作る変更の一覧が続く)。
+        # 手で動かした(workflow_dispatch)ときは PR が無いので、INSTALL.md への案内と一覧だけになる。
+        # OS ごとの初回起動の注意(SmartScreen・Gatekeeper など)は毎回書かず、INSTALL.md へ案内する
+        body: |
+          ${{ github.event.pull_request.body }}
+
+          ---
+          インストールの手順と初回起動の注意(Windows の SmartScreen・macOS の Gatekeeper・Linux の AppArmor)は [INSTALL.md](https://github.com/${{ github.repository }}/blob/${{ needs.tag.outputs.tag }}/INSTALL.md) を見てください。
         generate_release_notes: true
         draft: true
         prerelease: false
-        body: |
-          ### ⚠️ macOS 版をお使いの方へ
-
-          macOS 版はまだ Apple の Developer ID 署名・notarization を行っていないため、
-          ダウンロードしたままでは Gatekeeper に拒否され、
-          「"egov" は壊れているため開けません。ゴミ箱に入れる必要があります。」と表示されます。
-          **ファイルは壊れていません。** 以下のコマンドで隔離属性を外してから起動してください。
-
-          ```bash
-          xattr -dr com.apple.quarantine /Applications/egov.app
-          ```
-
-          また macOS 版は Apple Silicon (arm64) 専用です。Intel Mac では動作しません。
-
-          ### ⚠️ Linux 版をお使いの方へ
-
-          Ubuntu 23.10 以降では、AppArmor の制限で WebKitGTK のサンドボックスが動かず、そのままでは起動時にエラーになります。
-          `.deb`（`sudo apt install ./egov_*.deb`）で入れた場合は、インストール時に AppArmor のプロファイルも入るので、そのまま起動できます。
-          zip 版は、起動する前に同梱の `egov-apparmor.sh` を展開した場所で一度だけ実行し、egov 用の AppArmor プロファイルを入れてください。
-          詳しくは README の「[Linux 版の実行について](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#linux-版の実行について)」を見てください。
-

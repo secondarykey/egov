@@ -5,3 +5,8 @@
 # _cmd/egov で go build した出力（正規のビルドは bin/ へ出る）
 /_cmd/egov/egov
 /_cmd/egov/egov.exe
+
+# 個人の値（build.go install のコピー先）と配布物（build.go dist）
+/_cmd/local.env
+/dist/
+
