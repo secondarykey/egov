@@ -25,6 +25,26 @@ var assets embed.FS
 //go:embed version
 var appVersion string
 
+// _cmd/build.go ldflags が -ldflags -X で埋め込む（build/<OS>/Taskfile.yml）。
+// リリースのビルドでは buildVersion・buildLabel は空。
+var (
+	buildVersion string // 次の版。空なら version の版
+	buildLabel   string // 版の後ろに + で付ける印（DEV / Local）
+	buildCommit  string // ビルドしたコミット。ログにだけ出す
+)
+
+// displayVersion は画面とログに出す版を返す（0.9.1+DEV / 0.9.1+Local / 0.9.0）。
+func displayVersion() string {
+	v := strings.TrimSpace(appVersion)
+	if buildVersion != "" {
+		v = buildVersion
+	}
+	if buildLabel != "" {
+		v += "+" + buildLabel
+	}
+	return v
+}
+
 func main() {
 	initialFile := ""
 	if len(os.Args) > 1 {
@@ -32,6 +52,9 @@ func main() {
 	}
 
 	setupLogger()
+
+	version := displayVersion()
+	slog.Info("egov", "version", version, "commit", buildCommit)
 
 	// WebView 生成前に環境変数を確定させる必要がある（Linux の WebKitGTK 向け）
 	configureWebviewEnv()
@@ -80,11 +103,6 @@ func main() {
 	anims := egov.NewAnimStore()
 	// ロケール JSON・許可済みローカルファイル・アニメーション画像のフレームを配信する
 	go http.Serve(listener, egov.NewFileHandler(files, anims))
-
-	version := strings.TrimSpace(appVersion)
-	if isDev {
-		version += "+DEV"
-	}
 
 	// 設定はここから先 store を通してだけ読み書きする（API と終了処理で共有するため）
 	store := egov.NewSettingsStore(settings)

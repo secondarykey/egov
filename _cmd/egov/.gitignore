@@ -8,6 +8,7 @@ build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 build/ios/**
 build/android/
 build/docker/
+# 以前のローカルデプロイ用（今は _cmd/build.go install）。残っている手元のファイルをコミットしない
 Taskfile.local.yml
 # linux:create:deb が生成する（nfpm が .deb に入れる）
 build/linux/egov.desktop

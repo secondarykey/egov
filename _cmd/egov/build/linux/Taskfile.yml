@@ -50,9 +50,16 @@ tasks:
       - task: common:generate:icons
       - task: generate:dotdesktop
     cmds:
-      - go build {{.BUILD_FLAGS}} -o {{.OUTPUT}}
+      - go build {{.BUILD_FLAGS}} -ldflags="{{.LDFLAGS}}" -o {{.OUTPUT}}
     vars:
-      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if .EXTRA_TAGS}}-tags {{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s"{{end}}'
+      # ビルドのときに exe に埋め込む版・印・コミット（_cmd/build.go ldflags）。
+      # wails3 dev は「次の版+DEV」、LOCAL=true（build.go install）は「次の版+Local」とコミット、ほか（リリース）はコミットだけ。
+      # GOOS・GOARCH を空にして、build.go はこのマシン向けに動かす（クロスビルドの値を引き継がない）
+      BUILD_INFO:
+        sh: 'cd "$(git rev-parse --show-toplevel)" && GOOS= GOARCH= go run ./_cmd/build.go ldflags {{if eq .DEV "true"}}-next -label DEV{{else if eq (.LOCAL | default "") "true"}}-next -label Local -commit{{else}}-commit{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if .EXTRA_TAGS}}-tags {{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false{{end}}'
+      # -ldflags は BUILD_FLAGS（bindings の生成にも渡る）に入れず、go build にだけ渡す。2回渡すと後ろだけが効くので1か所にまとめる
+      LDFLAGS: '{{if ne .DEV "true"}}-w -s {{end}}{{.BUILD_INFO}}'
       DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
       OUTPUT: '{{ .OUTPUT | default .DEFAULT_OUTPUT }}'
     env:

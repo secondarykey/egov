@@ -373,19 +373,40 @@ func rebuildTraks(moov *mp4.MoovBox, plans []*trakPlan, use64 bool) error {
 	return nil
 }
 
+// buildStts は [first, last] のサンプルの stts を作り、合計の刻み数と一緒に返す。
+// 可変フレームレートの素材では連長表の項目がサンプル数に近い数になるので、サンプルごとに
+// 表を先頭から引く SttsBox.GetDur は使わず（時間が長さの2乗で増える）、項目を1回だけ辿る。
 func buildStts(in *mp4.SttsBox, first, last uint32) (*mp4.SttsBox, uint64) {
 	out := &mp4.SttsBox{Version: in.Version, Flags: in.Flags}
 	var total uint64
-	for nr := first; nr <= last; nr++ {
-		dur := in.GetDur(nr)
-		total += uint64(dur)
-		n := len(out.SampleTimeDelta)
-		if n > 0 && out.SampleTimeDelta[n-1] == dur {
-			out.SampleCount[n-1]++
-			continue
+	add := func(count uint64, dur uint32) {
+		total += count * uint64(dur)
+		if n := len(out.SampleTimeDelta); n > 0 && out.SampleTimeDelta[n-1] == dur {
+			out.SampleCount[n-1] += uint32(count)
+			return
 		}
 		out.SampleTimeDelta = append(out.SampleTimeDelta, dur)
-		out.SampleCount = append(out.SampleCount, 1)
+		out.SampleCount = append(out.SampleCount, uint32(count))
+	}
+
+	next, end := uint64(first), uint64(last)+1 // 次に入れるサンプルと、その終わり（含まない）
+	var entryEnd uint64 = 1                    // 見ている項目の次のサンプル番号
+	var dur uint32
+	for i, count := range in.SampleCount {
+		if next >= end {
+			break
+		}
+		dur = in.SampleTimeDelta[i]
+		entryEnd += uint64(count)
+		if entryEnd > next {
+			stop := min(entryEnd, end)
+			add(stop-next, dur)
+			next = stop
+		}
+	}
+	// 表が足りない（壊れた）素材では、残りを最後の項目の長さとみなす
+	if next < end {
+		add(end-next, dur)
 	}
 	return out, total
 }
