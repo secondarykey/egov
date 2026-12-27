@@ -35,6 +35,12 @@ go run ./_cmd/build.go audit             # npm audit fix → package.json・lock
 
 - `versionup` は引数なしなら、`v`+今の版のタグがあるときだけ patch +1、無ければ今の版のまま。
   先に `git fetch --tags` して CI が打ったタグを取る。タグは打たない
+- `minor`・`major` は最後に出した版（タグのある版）から数える。まだ出していない版がもうそこまで上がっていれば
+  今の版のままなので、やり直しても2回上がらない（0.9.0 を出したあと `versionup minor` を2回動かしても 0.10.0）。
+  さらに先の版にしたいときは `1.2.3` の形で書く
+- `versionup` は途中で失敗したら（`update build-assets` の失敗・コミットのフックなど）、書き換えたビルド情報を元に戻す。
+  直してから同じ引数でやり直せる。コミットまで済んだ版上げは取り消さない
+- `deploy` は CI の無いリポジトリ用で、egov では使わない（`ciTags = true` なのでエラーになる）
 - 版の正は `_cmd/egov/version`。`versionup` / `sync` が `config.yml`・`package.json`・`package-lock.json` に写し、
   `wails3 update build-assets` で各 OS のファイルを作り直す
 - `update build-assets` が手直しした `build/Taskfile.yml` などを書き換えたら、`build.go` が元に戻す
