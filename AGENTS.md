@@ -88,6 +88,7 @@ go run ./_cmd/build.go dist           # 配布物を dist/ に作る（CI と同
 | [`_docs/vr-projection.md`](_docs/vr-projection.md) | VR投影シェーダ、素材形式の推定、色空間、視点の保存とリセット |
 | [`_docs/images-and-animations.md`](_docs/images-and-animations.md) | 静止画、アニメーション画像（WebP/GIF/APNG）の展開と再生、アニメーション AVIF |
 | [`_docs/range-extract.md`](_docs/range-extract.md) | MP4 の無劣化切り出し（`internal/mp4cut`）と UI |
+| [`_docs/development.md`](_docs/development.md) | 開発の概要（README から分けた。フォルダの構成、wails3 の版、開発のコマンド、リリースの流れ） |
 | [`_docs/build-and-release.md`](_docs/build-and-release.md) | `_cmd/build.go`（版上げ・インストール・配布物）、表示する版の埋め込み、`release.yml` との分担 |
 | [`_docs/player-structure.md`](_docs/player-structure.md) | `Player.jsx` とフックの分担、一度だけ登録するリスナーと ref の決まり、触ったあとの確認項目（Player やフックを触る前に読む） |
 
