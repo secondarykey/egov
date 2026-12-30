@@ -40,6 +40,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -222,16 +223,21 @@ func printVersionAll(v ver) error {
 	if err != nil {
 		return err
 	}
-	out, err := exec.Command("git", "tag", "--list", "v*", "--sort=-v:refname").Output()
+	released, err := releasedVersions()
 	if err != nil {
 		return err
 	}
 	last := "-"
-	for _, t := range strings.Fields(string(out)) {
-		if _, err := parseVer(t); err == nil {
-			last = t
-			break
-		}
+	if len(released) > 0 {
+		last = "v" + released[0].String()
+	}
+	minor, err := raiseVersion(v, ver.addMinor)
+	if err != nil {
+		return err
+	}
+	major, err := raiseVersion(v, ver.addMajor)
+	if err != nil {
+		return err
 	}
 
 	state := "unreleased"
@@ -241,8 +247,8 @@ func printVersionAll(v ver) error {
 	fmt.Printf("current:          %s (%s)\n", v, state)
 	fmt.Printf("released:        %s\n", last)
 	fmt.Printf("versionup:        %s\n", next)
-	fmt.Printf("versionup minor:  %s\n", v.addMinor())
-	fmt.Printf("versionup major:  %s\n", v.addMajor())
+	fmt.Printf("versionup minor:  %s\n", minor)
+	fmt.Printf("versionup major:  %s\n", major)
 	return nil
 }
 
@@ -300,9 +306,13 @@ func bumpAndCommit(arg string) (ver, error) {
 			return ver{}, err
 		}
 	case "minor":
-		to = now.addMinor()
+		if to, err = raiseVersion(now, ver.addMinor); err != nil {
+			return ver{}, err
+		}
 	case "major":
-		to = now.addMajor()
+		if to, err = raiseVersion(now, ver.addMajor); err != nil {
+			return ver{}, err
+		}
 	default:
 		if to, err = parseVer(arg); err != nil {
 			return ver{}, err
@@ -314,9 +324,21 @@ func bumpAndCommit(arg string) (ver, error) {
 		return ver{}, fmt.Errorf("tag v%s already exists; give a version (go run ./_cmd/build.go versionup X.Y.Z)", to)
 	}
 	fmt.Printf("version: %s -> %s\n", now, to)
+	if to == now && (arg == "minor" || arg == "major") {
+		fmt.Printf("note: %s has not been released yet, so it is kept (give X.Y.Z to use another version)\n", now)
+	}
 
+	// From here on, revert the rewritten build info on failure (it was clean at the start, checked above)
+	undo := func(cause error) error {
+		dirty := changedFiles(files)
+		if len(dirty) == 0 {
+			return cause
+		}
+		fmt.Fprintln(os.Stderr, "undo: reverting the rewritten build info")
+		return errors.Join(cause, run("", "git", append([]string{"checkout", "HEAD", "--"}, dirty...)...))
+	}
 	if err := writeBuildInfo(to); err != nil {
-		return ver{}, err
+		return ver{}, undo(err)
 	}
 
 	changed := changedFiles(files)
@@ -331,7 +353,7 @@ func bumpAndCommit(arg string) (ver, error) {
 	cmd = append(cmd, "--")
 	cmd = append(cmd, changed...)
 	if err := run("", "git", cmd...); err != nil {
-		return ver{}, err
+		return ver{}, undo(err)
 	}
 	return to, nil
 }
@@ -398,10 +420,9 @@ func writeBuildInfo(v ver) error {
 		// wails3 update build-assets may also regenerate other files under build/ (Taskfile.yml etc.),
 		// so restore the files that were clean before and are not build info
 		before := dirtySet(filepath.Join(a.Dir, "build"))
-		if err := run(a.Dir, "wails3", "update", "build-assets",
-			"-name", a.Product, "-binaryname", a.Name, "-config", "build/config.yml", "-dir", "build"); err != nil {
-			return err
-		}
+		// Even on failure, restore the files that are not build info before returning
+		updateErr := run(a.Dir, "wails3", "update", "build-assets",
+			"-name", a.Product, "-binaryname", a.Name, "-config", "build/config.yml", "-dir", "build")
 		keep := map[string]bool{}
 		for _, f := range buildInfoFiles {
 			keep[filepath.ToSlash(filepath.Join(a.Dir, f))] = true
@@ -412,8 +433,11 @@ func writeBuildInfo(v ver) error {
 			}
 			fmt.Printf("restore: %s (rewritten by build-assets, but not build info)\n", f)
 			if err := run("", "git", "checkout", "--", f); err != nil {
-				return err
+				return errors.Join(updateErr, err)
 			}
+		}
+		if updateErr != nil {
+			return updateErr
 		}
 	}
 	return nil
@@ -493,7 +517,7 @@ func cmdInstall(args []string) error {
 
 // cmdDeploy releases a repository without CI. After the same bump and commit as versionup,
 // it builds every app with plain wails3 build (no label), copies them, and finally tags v+version (does not push).
-// A failure leaves no tag, so running it again without arguments retries the build with the same version
+// On failure (including Ctrl+C) it undoes the version commit it made, so fix the cause and rerun with the same arguments
 func cmdDeploy(args []string) error {
 	fl := flag.NewFlagSet("deploy", flag.ExitOnError)
 	dest := fl.String("dest", "", "destination (overrides DEPLOY_DEST in local.env)")
@@ -525,18 +549,31 @@ func cmdDeploy(args []string) error {
 		return err
 	}
 
+	// Catch Ctrl+C so build.go outlives the running command (which Ctrl+C ends) and can roll back
+	interrupt := make(chan os.Signal, 1)
+	signal.Notify(interrupt, os.Interrupt)
+
+	from, err := currentVersion()
+	if err != nil {
+		return err
+	}
+	before, err := headCommit()
+	if err != nil {
+		return err
+	}
 	to, err := bumpAndCommit(arg)
 	if err != nil {
 		return err
 	}
-	if err := buildApps(apps, to); err != nil {
+	bumped, err := headCommit()
+	if err != nil {
 		return err
 	}
-	if err := copyApps(apps, dests); err != nil {
-		return err
-	}
-	if err := run("", "git", "tag", "v"+to.String()); err != nil {
-		return err
+	if err := release(to, dests, interrupt); err != nil {
+		if bumped == before {
+			return err
+		}
+		return errors.Join(err, rollbackBump(before, bumped, from))
 	}
 	fmt.Printf("deploy: v%s\n", to)
 	// Report files rewritten by npm install inside wails3 build (the lock etc.; not committed)
@@ -544,6 +581,71 @@ func cmdDeploy(args []string) error {
 		fmt.Fprintf(os.Stderr, "warning: the build rewrote files. If not intended, revert with git checkout -- <path>:\n%s", st)
 	}
 	return nil
+}
+
+// release is the rest of deploy after the version bump (build -> copy -> tag)
+func release(v ver, dests map[string]string, interrupt <-chan os.Signal) error {
+	steps := []func() error{
+		func() error { return buildApps(apps, v) },
+		func() error { return copyApps(apps, dests) },
+		func() error { return run("", "git", "tag", "v"+v.String()) },
+	}
+	for _, step := range steps {
+		select {
+		case <-interrupt:
+			return errors.New("interrupted")
+		default:
+		}
+		if err := step(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// rollbackBump undoes the version commit made by deploy (before -> bumped).
+// It uses git reset --keep, not --hard, so files edited during the build are not lost
+// (git stops without doing anything if a file to be reverted has uncommitted changes)
+func rollbackBump(before, bumped string, from ver) error {
+	fmt.Fprintf(os.Stderr, "rollback: undoing the version commit %s\n", bumped)
+	if now, err := headCommit(); err != nil {
+		return err
+	} else if now != bumped {
+		// Do not suggest git reset here (it would also drop the later commits)
+		return errors.New("other commits were made after the version commit, so it is not undone. Run deploy without arguments to continue with this version")
+	}
+	undo := func() error {
+		out, err := exec.Command("git", "diff", "--name-only", before, bumped).Output()
+		if err != nil {
+			return fmt.Errorf("git diff: %w", err)
+		}
+		// npm install inside the build may rewrite package-lock.json only. It is machine-written, so revert it
+		dirty := changedFiles(strings.Fields(string(out)))
+		for _, f := range dirty {
+			if !strings.HasSuffix(f, "package-lock.json") {
+				return fmt.Errorf("files of the version commit have uncommitted changes: %s", strings.Join(dirty, ", "))
+			}
+		}
+		if len(dirty) > 0 {
+			if err := run("", "git", append([]string{"checkout", "HEAD", "--"}, dirty...)...); err != nil {
+				return err
+			}
+		}
+		return run("", "git", "reset", "--keep", before)
+	}
+	if err := undo(); err != nil {
+		return fmt.Errorf("could not undo the version commit (%w).\nTo go back, clear those changes and run git reset --keep %s; or run deploy without arguments to continue with this version", err, before)
+	}
+	fmt.Fprintf(os.Stderr, "rollback: the version is back to %s. Fix the cause and run it again with the same arguments\n", from)
+	return nil
+}
+
+func headCommit() (string, error) {
+	out, err := exec.Command("git", "rev-parse", "HEAD").Output()
+	if err != nil {
+		return "", fmt.Errorf("git rev-parse HEAD: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // resolveDests picks each app's destination: -dest > DEPLOY_DEST_<NAME> > DEPLOY_DEST
@@ -955,6 +1057,17 @@ func (v ver) addPatch() ver  { return ver{v.major, v.minor, v.patch + 1} }
 func (v ver) addMinor() ver  { return ver{v.major, v.minor + 1, 0} }
 func (v ver) addMajor() ver  { return ver{v.major + 1, 0, 0} }
 
+// less reports whether v is older than o
+func (v ver) less(o ver) bool {
+	if v.major != o.major {
+		return v.major < o.major
+	}
+	if v.minor != o.minor {
+		return v.minor < o.minor
+	}
+	return v.patch < o.patch
+}
+
 func parseVer(s string) (ver, error) {
 	s = strings.TrimPrefix(strings.TrimSpace(s), "v")
 	parts := strings.Split(s, ".")
@@ -991,6 +1104,44 @@ func nextVersion(now ver) (ver, error) {
 		return now, err
 	}
 	return now.addPatch(), nil
+}
+
+// raiseVersion returns the version with minor or major bumped. If the current version is unreleased (no tag), it counts from
+// the last released version and keeps the current one when it is already that far (retrying deploy minor must not bump twice)
+func raiseVersion(now ver, up func(ver) ver) (ver, error) {
+	exists, err := tagExists(now)
+	if err != nil || exists {
+		return up(now), err
+	}
+	released, err := releasedVersions()
+	if err != nil {
+		return ver{}, err
+	}
+	for _, r := range released {
+		if !r.less(now) {
+			continue
+		}
+		if to := up(r); now.less(to) {
+			return to, nil
+		}
+		return now, nil
+	}
+	return up(now), nil
+}
+
+// releasedVersions returns the versions that have a v+version tag, newest first
+func releasedVersions() ([]ver, error) {
+	out, err := exec.Command("git", "tag", "--list", "v*", "--sort=-v:refname").Output()
+	if err != nil {
+		return nil, fmt.Errorf("git tag --list: %w", err)
+	}
+	var vs []ver
+	for _, t := range strings.Fields(string(out)) {
+		if v, err := parseVer(t); err == nil {
+			vs = append(vs, v)
+		}
+	}
+	return vs, nil
 }
 
 func tagExists(v ver) (bool, error) {

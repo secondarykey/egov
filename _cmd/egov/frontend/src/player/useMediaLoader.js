@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Dialogs } from '@wailsio/runtime'
+import { openFile } from './dialogs'
 import { useTranslation } from 'react-i18next'
 import { CanExtract, CloseAnimation, DetectVRFormat, MediaFilePattern, OpenAnimation, OpenLocalFile, VideoFrameRate } from '../../bindings/egov/api'
 import AnimPlayer from './AnimPlayer'
@@ -277,7 +277,7 @@ export default function useMediaLoader({
   // 見た目はどちらも OS 標準のダイアログ。
   const handleOpenFile = async () => {
     try {
-      const path = await Dialogs.OpenFile({
+      const path = await openFile({
         Title: t('menu.openFile'),
         Filters: [{ DisplayName: t('menu.mediaFiles'), Pattern: await MediaFilePattern() }],
         CanChooseFiles: true,

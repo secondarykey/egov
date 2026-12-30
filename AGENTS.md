@@ -25,7 +25,8 @@ Go のテスト（ルートで実行）: `go test ./...`。テストと動作確
 
 Frontend commands (from `_cmd/egov/frontend/`): `npm run dev` / `npm run build` / `npm run build:dev`
 
-Regenerate Go→JavaScript bindings (`frontend/bindings/`, Git 管理外) after changing the `API` struct:
+Regenerate Go→JavaScript bindings (`frontend/bindings/`, Git 管理外) after changing the `API` struct
+(`wails3 build` / `wails3 dev` always regenerate them; run this when you need them without building):
 
 ```bash
 wails3 generate bindings -f '' -clean=true
@@ -87,6 +88,7 @@ go run ./_cmd/build.go dist           # 配布物を dist/ に作る（CI と同
 | [`_docs/vr-projection.md`](_docs/vr-projection.md) | VR投影シェーダ、素材形式の推定、色空間、視点の保存とリセット |
 | [`_docs/images-and-animations.md`](_docs/images-and-animations.md) | 静止画、アニメーション画像（WebP/GIF/APNG）の展開と再生、アニメーション AVIF |
 | [`_docs/range-extract.md`](_docs/range-extract.md) | MP4 の無劣化切り出し（`internal/mp4cut`）と UI |
+| [`_docs/development.md`](_docs/development.md) | 開発の概要（README から分けた。フォルダの構成、wails3 の版、開発のコマンド、リリースの流れ） |
 | [`_docs/build-and-release.md`](_docs/build-and-release.md) | `_cmd/build.go`（版上げ・インストール・配布物）、表示する版の埋め込み、`release.yml` との分担 |
 | [`_docs/player-structure.md`](_docs/player-structure.md) | `Player.jsx` とフックの分担、一度だけ登録するリスナーと ref の決まり、触ったあとの確認項目（Player やフックを触る前に読む） |
 
@@ -160,9 +162,11 @@ go run ./_cmd/build.go dist           # 配布物を dist/ に作る（CI と同
   New-Item -ItemType Junction -Path "_cmd\egov\frontend\node_modules" -Target "D:\Go\Projects\egov\_cmd\egov\frontend\node_modules"
   New-Item -ItemType Directory -Path "_cmd\egov\frontend\dist" -Force   # go:embed 用
   ```
-- `build/Taskfile.yml` は2か所を手で直してある。`wails3 update build-assets` で上書きされたら
+- `build/Taskfile.yml` は3か所を手で直してある。`wails3 update build-assets` で上書きされたら
   直し直す（v3.0.0 では上書きされないことを確認。`build.go versionup` / `sync` は実行後に自動で戻す。コミットしていない変更は戻せない）
   - `install:frontend:deps` は `status: test -d node_modules`
+  - `generate:bindings` は `sources` / `generates` を書かず毎回作り直す（`sources` はルートの Go の変更を見落とし、
+    古い bindings のままビルドされる）
   - `generate:icons` は `appicon.png` からだけ作る（`-iconcomposerinput appicon.icon` を渡さない）。
     `build/appicon.icon` はテンプレートの Wails ロゴのままで、macOS 26 以上ではそれが Mac 版のアイコンになる
 
