@@ -6,7 +6,7 @@ import ContentCutIcon from '@mui/icons-material/ContentCut'
 import GridViewIcon from '@mui/icons-material/GridView'
 import FitScreenIcon from '@mui/icons-material/FitScreen'
 import ZoomInIcon from '@mui/icons-material/ZoomIn'
-import { Dialogs, Events, Window } from '@wailsio/runtime'
+import { Events, Window } from '@wailsio/runtime'
 import { ExtractRange, SuggestExtractTarget, GetInitialFile, GetServerURL, GetSettings, UpdateAlwaysOnTop, UpdatePlaybackSettings } from '../bindings/egov/api'
 import { useTranslation } from 'react-i18next'
 import { loadLanguages } from './languages'
@@ -26,6 +26,7 @@ import VrViewpointOverlay from './player/VrViewpointOverlay'
 import DiagnosticsOverlay from './player/DiagnosticsOverlay'
 import ZoomInset from './player/ZoomInset'
 import { ClickFeedback, DropHint, EmptyState, SeekFeedback, SeekZoneOverlay, VideoErrorOverlay } from './player/Overlays'
+import { saveFile } from './player/dialogs'
 import { barStyle, clamp, fmt } from './player/utils'
 
 // 設定を読み込むまでの暫定値（Go の defaultSettings() と同じ値）。
@@ -428,7 +429,7 @@ export default function Player() {
     }
     try {
       const target = await SuggestExtractTarget(path, range.start, range.end)
-      const dst = await Dialogs.SaveFile({
+      const dst = await saveFile({
         Title: t('extract.title'),
         Filename: target.fileName,
         Directory: target.dir,
